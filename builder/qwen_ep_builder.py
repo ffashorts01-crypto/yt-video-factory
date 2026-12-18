@@ -198,8 +198,11 @@ def build_factcheck_prompt(res):
     return (
         f'Thema dieser Folge: "{res.get("title")}" (Kategorie: {res.get("category_word")}).\n'
         'Prüfe kritisch ZWEI Dinge:\n'
-        f'1) Passt JEDES der {items_count()} Unternehmen/Marken wirklich exakt zum Thema (Region, Epoche, Status — z. B. bei verschwundenen deutschen Marken KEINE noch aktiv florierende Marke, KEINE fremde Region, KEINE Doppelungen)? '
-        'Liste jeden unpassenden Eintrag unter "wrong_topic" mit Grund und einem passenden Ersatz auf.\n'
+        f'1) Passt JEDES der {items_count()} Unternehmen/Marken zum Thema? Melde unter "wrong_topic" NUR echte gravierende Fehler '
+        '(falsches Herkunftsland, völlig falsche Kategorie, Doppelung oder obskurer/erfundener Name). '
+        'WICHTIG: Historische deutsche Traditionsmarken, deren ursprüngliches Unternehmen insolvent ging oder aus dem Alltag verschwand '
+        '(auch wenn der Markenname später verkauft/lizenziert wurde, z. B. Grundig, Telefunken, Quelle, Neckermann, Karstadt, Salamander, Loewe), '
+        'sind VOLLKOMMEN PASSEND! Wenn alle Einträge plausibel passen, gib unbedingt "wrong_topic": [] zurück.\n'
         '2) Prüfe Gründungsjahre, Blütezeiten, Umsatz-/Filial-/Mitarbeiterzahlen und Insolvenz-/Endjahre (Stand Dez. 2026) auf sachliche Fehler.\n'
         'Gib NUR JSON zurück: {"wrong_topic": [{"rank": 9, "name": "...", "reason": "...", "replacement": "..."}], '
         '"corrections": [{"rank": 10, "field": "facts.kennzahlen", "corrected_value": "...", "reason": "..."}]}\n\n'
@@ -215,6 +218,17 @@ def stage_research(ep, cfg):
     cars = [c for c in lst.get('cars', []) if isinstance(c, dict)]
     n_expected = items_count()
     assert len(cars) == n_expected, f'item list has {len(cars)} entries (expected {n_expected})'
+    if not is_car_channel():
+        pre = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
+            f'Thema: "{lst.get("title")}" ({cfg.get("topic") or lst.get("topic")}).\n'
+            f'Prüfe diese Liste von {n_expected} Marken/Unternehmen VOR der Detailrecherche: {json.dumps(cars, ensure_ascii=False)}\n'
+            'Ersetze JEDEN obskuren, unbekannten, erfundenen oder aus dem falschen Land stammenden Eintrag durch eine sehr bekannte, '
+            'historisch echte Marke mit eigenem Wikipedia-Artikel und vielen Wikimedia-Commons-Fotos (ohne Doppelungen). '
+            'Gib die komplette bereinigte Liste als JSON zurück: {"cars": [{"rank": 10, "name": "..."}, ...]}'
+        )}], model='qwen-max', temperature=0.2)
+        if isinstance(pre.get('cars'), list) and len(pre['cars']) == n_expected:
+            cars = pre['cars']
+            print('  pre-checked list:', [c.get('name') for c in sorted(cars, key=lambda x: -int(x['rank']))], flush=True)
     res = {k: v for k, v in lst.items() if k != 'cars'}; res['cars'] = []
     for c in sorted(cars, key=lambda c: -int(c['rank'])):
         d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, c, prev)}], model='qwen-max', temperature=0.3)
@@ -230,11 +244,11 @@ def stage_research(ep, cfg):
         p = re.sub(r'[^a-z]', '', str(c.get('prefix', '')).lower())[:2] or 'c%d' % i
         while p in prefs: p += 'x'
         prefs.add(p); c['prefix'] = p
-    for attempt in range(3):
+    for attempt in range(5):
         chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_factcheck_prompt(res)}], model='qwen-max', temperature=0.2)
         res['corrections'] = chk.get('corrections', []) if isinstance(chk, dict) else chk
         res['wrong_topic'] = chk.get('wrong_topic', []) if isinstance(chk, dict) else []
-        if not res['wrong_topic'] or attempt == 2:
+        if not res['wrong_topic'] or attempt == 4:
             break
         print(f'  research auto-heal pass {attempt+1}: replacing {len(res["wrong_topic"])} flagged item(s)', flush=True)
         bad_ranks = {int(w['rank']) for w in res['wrong_topic'] if str(w.get('rank', '')).isdigit()}
