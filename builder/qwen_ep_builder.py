@@ -147,7 +147,7 @@ JSON: {{"topic": "...", "title": "...", "category_word": "...", "plural": "...",
 {rules_block}
 Plane Folge {cfg['ep']}. Thema: {topic_hint}
 Wähle genau {n_items} echte, passende Unternehmen, Marken, Handelsketten oder ikonische Produkte, sortiert von {L('rank')} {n_items} bis {L('rank')} 1 ({L('rank')} 1 = bekanntestes/ikonischstes Beispiel, ideal als Rätsel im Intro).
-WICHTIG: Jedes gewählte Unternehmen/Produkt muss eine gute Foto-Abdeckung auf Wikimedia Commons haben (Filialen, Gebäude, Zentrale, Werk, Produkte, historische Schilder/Logos).
+WICHTIG: Wähle AUSSCHLIESSLICH bekannte, echte, historisch belegte Unternehmen/Marken, die zu 100% exakt zur Region, Epoche und zum Thema passen (z. B. bei deutschen Marken NUR wirklich in Deutschland gegründete Marken — NIEMALS ausländische Marken wie Sanyo, Kronenbourg oder JET, und KEINE obskuren/erfundenen Namen). Jede gewählte Marke muss einen eigenen Wikipedia-Artikel und reiche echte Foto-Abdeckung auf Wikimedia Commons haben (Filialen, Gebäude, Zentrale, Werk, Produkte, historische Schilder/Logos).
 Titel: klickstarker, seriöser Doku-Titel (max. 80 Zeichen, ohne Clickbait-Lügen).
 Hinweis: Verwende im JSON den technischen Schlüssel "cars" für die Liste der {n_items} Einträge.
 JSON: {{"topic": "...", "title": "...", "category_word": "z. B. Marke oder Unternehmen", "plural": "z. B. Marken oder Firmen", "era_badge": "kurzes Badge max 14 Zeichen, z. B. 80er & 90er oder Business-Doku", "cars": [{{"rank": {n_items}, "name": "..."}}, ... genau {n_items} ...], "platz1_raetsel": "Hinweis auf Platz 1 ohne Namen", "platz1_raetsel_kurz": "kurze Rätselzeile max 36 Zeichen"}}"""
@@ -230,9 +230,49 @@ def stage_research(ep, cfg):
         p = re.sub(r'[^a-z]', '', str(c.get('prefix', '')).lower())[:2] or 'c%d' % i
         while p in prefs: p += 'x'
         prefs.add(p); c['prefix'] = p
-    chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_factcheck_prompt(res)}], model='qwen-max', temperature=0.2)
-    res['corrections'] = chk.get('corrections', []) if isinstance(chk, dict) else chk
-    res['wrong_topic'] = chk.get('wrong_topic', []) if isinstance(chk, dict) else []
+    for attempt in range(3):
+        chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_factcheck_prompt(res)}], model='qwen-max', temperature=0.2)
+        res['corrections'] = chk.get('corrections', []) if isinstance(chk, dict) else chk
+        res['wrong_topic'] = chk.get('wrong_topic', []) if isinstance(chk, dict) else []
+        if not res['wrong_topic'] or attempt == 2:
+            break
+        print(f'  research auto-heal pass {attempt+1}: replacing {len(res["wrong_topic"])} flagged item(s)', flush=True)
+        bad_ranks = {int(w['rank']) for w in res['wrong_topic'] if str(w.get('rank', '')).isdigit()}
+        keep_names = [c['name'] for c in res['cars'] if int(c['rank']) not in bad_ranks]
+        rep_prompt = (
+            f'Folge {cfg["ep"]}: "{res.get("title")}". Thema: {cfg.get("topic") or res.get("topic")}.\n'
+            f'Diese Einträge haben den Fakten-/Themen-Check NICHT bestanden und müssen ersetzt werden:\n'
+            f'{json.dumps(res["wrong_topic"], ensure_ascii=False)}\n'
+            f'Bereits belegte Einträge (NICHT wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
+            'Liefere für JEDEN fehlerhaften rank einen 100% passenden, sehr bekannten Ersatz mit starker Wikimedia-Commons-Fotoabdeckung.\n'
+            'JSON: {"replacements": [{"rank": 6, "name": "..."}]}'
+        )
+        rep = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': rep_prompt}], model='qwen-max', temperature=0.3)
+        rep_map = {int(x['rank']): x['name'] for x in rep.get('replacements', []) if isinstance(x, dict) and str(x.get('rank', '')).isdigit() and x.get('name')}
+        for w in res['wrong_topic']:
+            rk = int(w['rank']) if str(w.get('rank', '')).isdigit() else None
+            if rk and rk not in rep_map and w.get('replacement'):
+                rep_map[rk] = w['replacement']
+        new_cars = []
+        for c in res['cars']:
+            rk = int(c['rank'])
+            if rk in rep_map:
+                d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, {'rank': rk, 'name': rep_map[rk]}, prev)}], model='qwen-max', temperature=0.3)
+                if isinstance(d.get('cars'), list) and d['cars'] and isinstance(d['cars'][0], dict): d = d['cars'][0]
+                d['rank'] = rk
+                if not isinstance(d.get('facts'), dict): d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
+                for k in ('commons_queries', 'commons_categories'):
+                    if isinstance(d.get(k), str): d[k] = [d[k]]
+                print('  replaced facts', d['rank'], d.get('name'), flush=True)
+                new_cars.append(d)
+            else:
+                new_cars.append(c)
+        res['cars'] = new_cars
+        prefs = set()
+        for i, c in enumerate(res['cars']):
+            p_code = re.sub(r'[^a-z]', '', str(c.get('prefix', '')).lower())[:2] or 'c%d' % i
+            while p_code in prefs: p_code += 'x'
+            prefs.add(p_code); c['prefix'] = p_code
     res['cars'].sort(key=lambda c: -int(c['rank']))
     jdump(out, res)
     if res['wrong_topic']:
