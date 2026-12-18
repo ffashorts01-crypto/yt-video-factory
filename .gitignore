@@ -9,3 +9,7 @@ remotion/public/img/
 remotion/public/audio/
 *.mp4
 .env
+
+web-panel/node_modules/
+web-panel/dist/
+web-panel/.wrangler/

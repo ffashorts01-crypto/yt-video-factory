@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"esnext","module":"esnext","lib":["esnext"],"types":["@cloudflare/workers-types"],"strict":false}}
