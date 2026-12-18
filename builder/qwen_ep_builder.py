@@ -39,13 +39,25 @@ TOOLS = BUILDER / 'tools'
 def L(k):
     return SUPPORTED_LANGUAGES[LANG]['labels'][k]
 
+def is_car_channel():
+    return CHANNEL.get('item_kind', 'car') == 'car'
+
+def channel_name():
+    return CHANNEL.get('name') or 'Blech & Asphalt'
+
+def min_photos():
+    return int(CHANNEL.get('min_photos_per_item', 6))
+
+def items_count():
+    return int(CHANNEL.get('items_per_episode', 10))
+
 def lang_directive():
     """Appended to every system prompt: output language + TTS rules (German prompts are the reference)."""
     li = SUPPORTED_LANGUAGES[LANG]
-    return (f' WICHTIG: Alle Texte für Zuschauer (Titel, Kapitel, Sprechertext, Metadaten, Tags) ausschließlich in {li["name_en"]} ({li["name"]}) schreiben. '
+    return (f' WICHTIG: Alle Texte für Zuschauer (Titel, Kapitel, Sprechertext, Metadaten, Tags, Thumbnail-Texte) ausschließlich in {li["name_en"]} ({li["name"]}) schreiben. '
             f'TTS-Regeln: {li["tts_rules"]}') if LANG != 'de' else ''
 BASE_URL = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
-UA = {'User-Agent': 'BlechUndAsphaltResearch/1.0 (contact via commons)'}
+UA = {'User-Agent': 'YTVideoFactoryResearch/1.0 (contact via commons)'}
 FENCE = chr(96) * 3
 
 def key():
@@ -105,48 +117,45 @@ def prev_episodes():
     return out
 
 # ---------------------------------------------------------------- 1 research
-def stage_research(ep, cfg):
-    out = ep / 'research.json'
-    if out.exists(): print('research cached'); return
-    prev = prev_episodes()
-    topic_hint = cfg.get('topic') or 'Wähle ein frisches Top-10-Thema (z. B. Kult-Cabrios, Kult-Kleinwagen, Kult-Geländewagen der 80er & 90er)'
-    sysmsg = ('Du bist Redakteur eines deutschen YouTube-Kanals über Auto-Nostalgie der 80er und 90er ("Blech & Asphalt"). '
-              'Du kennst echte technische Daten, Bauzeiten, Stückzahlen und aktuelle Marktwerte (Dezember 2026) von Youngtimern. '
-              'Antworte ausschließlich als JSON.')
-    user = f"""Bisherige Folgen (Thema und Autos NICHT wiederholen, keine starken Überschneidungen):
-{json.dumps(prev, ensure_ascii=False, indent=1)}
-
-Aufgabe: Plane Folge {cfg['ep']}. Thema: {topic_hint}
-Wähle 10 passende Kult-Autos, Reihenfolge Platz 10 -> Platz 1 (Platz 1 = bekanntestes/begehrtestes Modell, gut als Rätsel im Intro).
-Titel im Stil der bisherigen Folgen: "10 Kult-… der 80er & 90er, …" (max. 80 Zeichen, neugierig machend, ohne Clickbait-Lügen).
-
-Gib JSON:
-{{
- "topic": "...", "title": "...", "category_word": "z. B. Geländewagen", "plural": "z. B. Geländewagen",
- "cars": [{{
-   "rank": 10, "name": "vollständiger Name", "short": "kurzer Name für Einblendungen", "prefix": "2 Buchstaben Kürzel",
-   "years": "1980 – 1990", "from": 1980, "to": 1990,
-   "commons_queries": ["Suchbegriffe für Wikimedia Commons"], "commons_categories": ["Kategorienamen ohne 'Category:'"],
-   "title_regex": "Regex, der Dateinamen dieses Modells trifft", "exclude_regex": "Regex für falsche Modelle/Generationen/Karosserien",
-   "vl_description": "genaue Beschreibung, wie das Modell aussieht und woran man es erkennt (Generation, Karosserieform)",
-   "chapter": "Platz 10: Name",
-   "facts": {{"bauzeit": "...", "motoren_leistung": "...", "besonderheiten": ["..."], "stueckzahl": "...", "geschichte": ["..."], "marktwert_dez_2026_eur": "...", "marktwert_hinweis": "Zustand"}},
-   "confidence_notes": "wo Zahlen unsicher sind"
- }}],
- "intro_hook_idee": "...", "platz1_raetsel": "Hinweis auf Platz 1 ohne den Namen zu nennen"
-}}"""
-    lst = qwen([{'role': 'system', 'content': sysmsg + lang_directive()}, {'role': 'user', 'content': f"""Bisherige Folgen (Thema und Autos NICHT wiederholen, keine starken Überschneidungen):
+def build_research_prompts(cfg, prev):
+    ch_name = channel_name()
+    n_items = items_count()
+    niche = CHANNEL.get('niche', '')
+    fmt = CHANNEL.get('format', 'top10_countdown')
+    if is_car_channel():
+        topic_hint = cfg.get('topic') or 'Wähle ein frisches Top-10-Thema (z. B. Kult-Cabrios, Kult-Kleinwagen, Kult-Geländewagen der 80er & 90er)'
+        sysmsg = (f'Du bist Redakteur eines deutschen YouTube-Kanals über Auto-Nostalgie der 80er und 90er ("{ch_name}"). '
+                  'Du kennst echte technische Daten, Bauzeiten, Stückzahlen und aktuelle Marktwerte (Dezember 2026) von Youngtimern. '
+                  'Antworte ausschließlich als JSON.') + lang_directive()
+        list_prompt = f"""Bisherige Folgen (Thema und Autos NICHT wiederholen, keine starken Überschneidungen):
 {json.dumps(prev, ensure_ascii=False)}
 
 Plane Folge {cfg['ep']}. Thema: {topic_hint}
-Wähle genau 10 passende Kult-Autos, sortiert von Platz 10 bis Platz 1 (Platz 1 = bekanntestes/begehrtestes Modell).
+Wähle genau {n_items} passende Kult-Autos, sortiert von Platz {n_items} bis Platz 1 (Platz 1 = bekanntestes/begehrtestes Modell).
 Titel im Stil: "10 Kult-… der 80er & 90er, …" (max. 80 Zeichen).
-JSON: {{"topic": "...", "title": "...", "category_word": "...", "plural": "...", "cars": [{{"rank": 10, "name": "..."}}, ... genau 10 ...], "platz1_raetsel": "Hinweis auf Platz 1 ohne Namen"}}"""}], model='qwen-max', temperature=0.5)
-    cars = [c for c in lst.get('cars', []) if isinstance(c, dict)]
-    assert len(cars) == 10, f'car list has {len(cars)} entries'
-    res = {k: v for k, v in lst.items() if k != 'cars'}; res['cars'] = []
-    for c in sorted(cars, key=lambda c: -int(c['rank'])):
-        d = qwen([{'role': 'system', 'content': sysmsg + lang_directive()}, {'role': 'user', 'content': f"""Folge {cfg['ep']}: "{res.get('title')}". Auto auf Platz {c['rank']}: {c['name']}.
+JSON: {{"topic": "...", "title": "...", "category_word": "...", "plural": "...", "cars": [{{"rank": {n_items}, "name": "..."}}, ... genau {n_items} ...], "platz1_raetsel": "Hinweis auf Platz 1 ohne Namen"}}"""
+    else:
+        topic_hint = cfg.get('topic') or f'Wähle ein starkes Top-{n_items}-Thema passend zur Nische: {niche}'
+        extra_rules = CHANNEL.get('topic_prompt_rules', '')
+        rules_block = ('\n' + extra_rules + '\n') if extra_rules else ''
+        sysmsg = (f'Du bist Redakteur und Wirtschaftsjournalist für den YouTube-Kanal "{ch_name}" '
+                  f'(Nische: {niche}, Format: {fmt}). '
+                  'Du kennst verifizierte Unternehmensgeschichte, Gründungsjahre, Blütezeiten, Umsatz-, Filial- oder Mitarbeiterzahlen, '
+                  'ikonische Produkte und historische Wendepunkte (Stand Dezember 2026). Antworte ausschließlich als JSON.') + lang_directive()
+        list_prompt = f"""Bisherige Folgen (Thema und Marken/Unternehmen NICHT wiederholen, keine starken Überschneidungen):
+{json.dumps(prev, ensure_ascii=False)}
+{rules_block}
+Plane Folge {cfg['ep']}. Thema: {topic_hint}
+Wähle genau {n_items} echte, passende Unternehmen, Marken, Handelsketten oder ikonische Produkte, sortiert von {L('rank')} {n_items} bis {L('rank')} 1 ({L('rank')} 1 = bekanntestes/ikonischstes Beispiel, ideal als Rätsel im Intro).
+WICHTIG: Jedes gewählte Unternehmen/Produkt muss eine gute Foto-Abdeckung auf Wikimedia Commons haben (Filialen, Gebäude, Zentrale, Werk, Produkte, historische Schilder/Logos).
+Titel: klickstarker, seriöser Doku-Titel (max. 80 Zeichen, ohne Clickbait-Lügen).
+Hinweis: Verwende im JSON den technischen Schlüssel "cars" für die Liste der {n_items} Einträge.
+JSON: {{"topic": "...", "title": "...", "category_word": "z. B. Marke oder Unternehmen", "plural": "z. B. Marken oder Firmen", "era_badge": "kurzes Badge max 14 Zeichen, z. B. 80er & 90er oder Business-Doku", "cars": [{{"rank": {n_items}, "name": "..."}}, ... genau {n_items} ...], "platz1_raetsel": "Hinweis auf Platz 1 ohne Namen", "platz1_raetsel_kurz": "kurze Rätselzeile max 36 Zeichen"}}"""
+    return sysmsg, list_prompt
+
+def build_item_research_prompt(cfg, res, c, prev):
+    if is_car_channel():
+        return f"""Folge {cfg['ep']}: "{res.get('title')}". Auto auf Platz {c['rank']}: {c['name']}.
 Frühere Folgen (Überschneidungen vermeiden): {json.dumps([p['cars'] for p in prev], ensure_ascii=False)}
 
 Liefere geprüfte Fakten und Suchparameter für Wikimedia Commons. JSON (ein Objekt, alle Felder ausgefüllt):
@@ -154,12 +163,64 @@ Liefere geprüfte Fakten und Suchparameter für Wikimedia Commons. JSON (ein Obj
  "years": "1980 – 1990", "from": 1980, "to": 1990,
  "commons_queries": ["3-5 englische Suchbegriffe"], "commons_categories": ["Commons-Kategorien ohne 'Category:'"],
  "title_regex": "Regex für Dateinamen dieses Modells", "exclude_regex": "Regex für falsche Generationen/Modelle (oder leer)",
- "vl_description": "Aussehen und Erkennungsmerkmale dieser Generation", "chapter": "Platz {c['rank']}: Name",
+ "vl_description": "Aussehen und Erkennungsmerkmale dieser Generation", "chapter": "{L('rank')} {c['rank']}: Name",
  "facts": {{"bauzeit": "...", "motoren_leistung": "...", "besonderheiten": ["..."], "stueckzahl": "...", "geschichte": ["..."], "marktwert_dez_2026_eur": "z. B. 8.000 bis 12.000", "marktwert_hinweis": "Zustand"}},
- "confidence_notes": "wo Zahlen unsicher sind"}}"""}], model='qwen-max', temperature=0.3)
+ "confidence_notes": "wo Zahlen unsicher sind"}}"""
+    return f"""Folge {cfg['ep']}: "{res.get('title')}". Unternehmen/Marke auf {L('rank')} {c['rank']}: {c['name']}.
+Frühere Folgen (Überschneidungen vermeiden): {json.dumps([p['cars'] for p in prev], ensure_ascii=False)}
+
+Liefere geprüfte Wirtschaftsfakten und Suchparameter für Wikimedia Commons (reale Fotos von Filialen, Firmenzentrale, Werken, ikonischen Produkten, historischen Schildern/Logos).
+WICHTIG für title_regex: Halte den Regex breit genug für echte Dateinamen dieser Marke (z. B. Markenname), nicht zu eng!
+JSON (ein Objekt, alle Felder ausgefüllt):
+{{"rank": {c['rank']}, "name": "vollständiger Marken-/Firmenname", "short": "kurzer Name für Einblendungen (max 22 Zeichen)", "prefix": "2 Kleinbuchstaben Kürzel",
+ "years": "z. B. 1927 – 2009 oder seit 1945", "from": 1927, "to": 2009,
+ "commons_queries": ["4-6 praktische Suchbegriffe auf Deutsch und Englisch, z. B. Markenname + Filiale/Gebäude/Zentrale/Produkt/store/headquarters"],
+ "commons_categories": ["2-4 echte Commons-Kategorien ohne 'Category:'"],
+ "title_regex": "breiter Regex, der Dateinamen dieser Marke/Firma trifft",
+ "exclude_regex": "Regex für falsche Homonyme/fremde Themen (oder leer)",
+ "vl_description": "woran man echte Fotos dieser Firma/Marke/Produkte/Filialen/Logos erkennt",
+ "chapter": "{L('rank')} {c['rank']}: Name",
+ "facts": {{"gruendung": "Jahr und Ort", "bluetezeit": "Zeitraum des Höhepunkts", "kennzahlen": "Umsatz, Filialen oder Mitarbeiter auf dem Höhepunkt", "besonderheiten": ["ikonisches Produkt oder Geschäftsmodell", "Meilenstein 2", "Meilenstein 3"], "geschichte": ["Aufstieg ...", "Höhepunkt ...", "Krise/Wendepunkt ..."], "ende_oder_status": "Insolvenz/Ende mit Jahr oder heutiger Status (Stand Dez. 2026)", "headline_metric": "kurze prägnante Kennzahl für Einblendung (max 22 Zeichen, z. B. 14.000 Filialen oder Insolvenz 2009)", "headline_metric_sub": "kurze Einordnung (z. B. Höhepunkt oder Status heute)"}},
+ "confidence_notes": "wo Zahlen unsicher sind"}}"""
+
+def build_factcheck_prompt(res):
+    if is_car_channel():
+        return (
+            f'Thema dieser Folge: "{res.get("title")}" (Kategorie: {res.get("category_word")}).\n'
+            'Prüfe kritisch ZWEI Dinge:\n'
+            '1) Passt JEDES der 10 Autos wirklich zum Thema und zur Karosserieform (z. B. bei Cabrios KEIN Coupé wie Mazda MX-3, bei Kombis KEINE Limousine)? '
+            'Liste jedes unpassende Auto unter "wrong_topic" mit Grund und einem passenden Ersatzmodell auf.\n'
+            '2) Prüfe Bauzeiten, Stückzahlen, Motoren und Marktwerte (Stand Dez. 2026) auf Fehler.\n'
+            'Gib NUR JSON zurück: {"wrong_topic": [{"rank": 9, "name": "...", "reason": "...", "replacement": "..."}], '
+            '"corrections": [{"rank": 10, "field": "facts.stueckzahl", "corrected_value": "...", "reason": "..."}]}\n\n'
+            + json.dumps(res['cars'], ensure_ascii=False)
+        )
+    return (
+        f'Thema dieser Folge: "{res.get("title")}" (Kategorie: {res.get("category_word")}).\n'
+        'Prüfe kritisch ZWEI Dinge:\n'
+        f'1) Passt JEDES der {items_count()} Unternehmen/Marken wirklich exakt zum Thema (Region, Epoche, Status — z. B. bei verschwundenen deutschen Marken KEINE noch aktiv florierende Marke, KEINE fremde Region, KEINE Doppelungen)? '
+        'Liste jeden unpassenden Eintrag unter "wrong_topic" mit Grund und einem passenden Ersatz auf.\n'
+        '2) Prüfe Gründungsjahre, Blütezeiten, Umsatz-/Filial-/Mitarbeiterzahlen und Insolvenz-/Endjahre (Stand Dez. 2026) auf sachliche Fehler.\n'
+        'Gib NUR JSON zurück: {"wrong_topic": [{"rank": 9, "name": "...", "reason": "...", "replacement": "..."}], '
+        '"corrections": [{"rank": 10, "field": "facts.kennzahlen", "corrected_value": "...", "reason": "..."}]}\n\n'
+        + json.dumps(res['cars'], ensure_ascii=False)
+    )
+
+def stage_research(ep, cfg):
+    out = ep / 'research.json'
+    if out.exists(): print('research cached'); return
+    prev = prev_episodes()
+    sysmsg, list_prompt = build_research_prompts(cfg, prev)
+    lst = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': list_prompt}], model='qwen-max', temperature=0.5)
+    cars = [c for c in lst.get('cars', []) if isinstance(c, dict)]
+    n_expected = items_count()
+    assert len(cars) == n_expected, f'item list has {len(cars)} entries (expected {n_expected})'
+    res = {k: v for k, v in lst.items() if k != 'cars'}; res['cars'] = []
+    for c in sorted(cars, key=lambda c: -int(c['rank'])):
+        d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, c, prev)}], model='qwen-max', temperature=0.3)
         if isinstance(d.get('cars'), list) and d['cars'] and isinstance(d['cars'][0], dict): d = d['cars'][0]
         d['rank'] = int(c['rank'])
-        if not isinstance(d.get('facts'), dict): d['facts'] = {'bauzeit': str(d.get('facts', ''))}
+        if not isinstance(d.get('facts'), dict): d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
         for k in ('commons_queries', 'commons_categories'):
             if isinstance(d.get(k), str): d[k] = [d[k]]
         res['cars'].append(d)
@@ -169,35 +230,60 @@ Liefere geprüfte Fakten und Suchparameter für Wikimedia Commons. JSON (ein Obj
         p = re.sub(r'[^a-z]', '', str(c.get('prefix', '')).lower())[:2] or 'c%d' % i
         while p in prefs: p += 'x'
         prefs.add(p); c['prefix'] = p
-    chk = qwen([{'role': 'system', 'content': sysmsg + lang_directive()}, {'role': 'user', 'content':
-        f'Thema dieser Folge: "{res.get("title")}" (Kategorie: {res.get("category_word")}).\n'
-        'Prüfe kritisch ZWEI Dinge:\n'
-        '1) Passt JEDES der 10 Autos wirklich zum Thema und zur Karosserieform (z. B. bei Cabrios KEIN Coupé wie Mazda MX-3, bei Kombis KEINE Limousine)? '
-        'Liste jedes unpassende Auto unter "wrong_topic" mit Grund und einem passenden Ersatzmodell auf.\n'
-        '2) Prüfe Bauzeiten, Stückzahlen, Motoren und Marktwerte (Stand Dez. 2026) auf Fehler.\n'
-        'Gib NUR JSON zurück: {"wrong_topic": [{"rank": 9, "name": "...", "reason": "...", "replacement": "..."}], '
-        '"corrections": [{"rank": 10, "field": "facts.stueckzahl", "corrected_value": "...", "reason": "..."}]}\n\n' + json.dumps(res['cars'], ensure_ascii=False)}], model='qwen-max', temperature=0.2)
+    chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_factcheck_prompt(res)}], model='qwen-max', temperature=0.2)
     res['corrections'] = chk.get('corrections', []) if isinstance(chk, dict) else chk
     res['wrong_topic'] = chk.get('wrong_topic', []) if isinstance(chk, dict) else []
     res['cars'].sort(key=lambda c: -int(c['rank']))
     jdump(out, res)
     if res['wrong_topic']:
-        raise SystemExit('RESEARCH GATE FAILED (unpassende Modelle für das Thema): ' + json.dumps(res['wrong_topic'], ensure_ascii=False))
+        raise SystemExit('RESEARCH GATE FAILED (unpassende Einträge für das Thema): ' + json.dumps(res['wrong_topic'], ensure_ascii=False))
     print('research:', res.get('title'))
     for c in res['cars']:
         f = c.get('facts'); f = f if isinstance(f, dict) else {}
-        print(' ', c['rank'], c['name'], c.get('years'), '|', f.get('marktwert_dez_2026_eur'))
+        metric = f.get('marktwert_dez_2026_eur') if is_car_channel() else (f.get('headline_metric') or f.get('ende_oder_status') or f.get('kennzahlen'))
+        print(' ', c['rank'], c['name'], c.get('years'), '|', metric)
 
 # ---------------------------------------------------------------- 2 script
-STYLE_RULES = """Regeln (wie in Folge 2 und 3):
+def build_script_prompts(ep_num, R, example):
+    ch_name = channel_name()
+    li = SUPPORTED_LANGUAGES[LANG]
+    if is_car_channel():
+        rules = f"""Regeln (wie in Folge 2 und 3):
 - 12 Segmente: seg_00_intro, seg_01_platz10 … seg_10_platz1, seg_11_outro. Jedes Segment = Liste von Sätzen (Feld "text").
 - Intro (~100 Wörter): atmosphärischer Einstieg mit Alltagsszene, Ankündigung des Countdowns von Platz zehn bis Platz eins, "Mit echten Zahlen: Bauzeit, …, Stückzahlen, und was sie heute kosten.", Rätsel auf Platz eins OHNE Namen, "Welcher das ist, verrate ich ganz am Ende."
-- Jedes Auto-Segment (~125–140 Wörter, 9–11 Sätze): beginnt mit "Platz {10:|zehn:} der/das …", dann Geschichte, Technik, Besonderheiten, Stückzahlen, Ende der Bauzeit, heutiger Marktwert in Euro.
-- Outro (~75 Wörter): Zusammenfassung, Frage an die Zuschauer, Bitte um Kommentare, Abo-Bitte, "Bis zum nächsten Mal, hier auf Blech und Asphalt."
+- Jedes Auto-Segment (~125–140 Wörter, 9–11 Sätze): beginnt mit "Platz {{10:|zehn:}} der/das …", dann Geschichte, Technik, Besonderheiten, Stückzahlen, Ende der Bauzeit, heutiger Marktwert in Euro.
+- Outro (~75 Wörter): Zusammenfassung, Frage an die Zuschauer, Bitte um Kommentare, Abo-Bitte, "Bis zum nächsten Mal, hier auf {ch_name}."
 - Ton: ruhiger Doku-Erzähler, lebendig und sachlich, kein Hype, keine Floskeln wie "Tauche ein", "unglaublich", "Legendär!". Kurze Sätze, gesprochene Sprache.
-- Zahlen, Jahreszahlen, Abkürzungen, Modellbezeichnungen mit Ziffern werden als {Anzeige|gesprochen} geschrieben, z. B. {1985|neunzehnhundertfünfundachtzig}, {80er|Achtziger}, {2,3|zwei Komma drei}, {5.500 bis 7.500 Euro.|fünfeinhalb- bis siebeneinhalbtausend Euro.}, {115 PS.|hundertfünfzehn Pferdestärken.}, {B2|Be zwei}. Im gesprochenen Teil NIE Ziffern.
+- Zahlen, Jahreszahlen, Abkürzungen, Modellbezeichnungen mit Ziffern werden als {{Anzeige|gesprochen}} geschrieben, z. B. {{1985|neunzehnhundertfünfundachtzig}}, {{80er|Achtziger}}, {{2,3|zwei Komma drei}}, {{5.500 bis 7.500 Euro.|fünfeinhalb- bis siebeneinhalbtausend Euro.}}, {{115 PS.|hundertfünfzehn Pferdestärken.}}, {{B2|Be zwei}}. Im gesprochenen Teil NIE Ziffern.
 - Gesamtlänge ca. 1400–1500 Wörter (ergibt ca. 9,5–10,5 Minuten).
 - Nur belegte Fakten aus der Recherche; bei unsicheren Zahlen vorsichtig formulieren ("rund", "etwa")."""
+        ex_block = f"""Beispiel aus Folge 3 (Stil exakt übernehmen, Inhalt neu):
+{json.dumps(example, ensure_ascii=False, indent=1)}"""
+    else:
+        niche = CHANNEL.get('niche', 'Business-Dokumentation')
+        rules = f"""Regeln für den Kanal "{ch_name}" ({niche}):
+- 12 Segmente: seg_00_intro, seg_01_platz10 … seg_10_platz1, seg_11_outro. Jedes Segment = Liste von Sätzen (Feld "text").
+- Intro (~100 Wörter): atmosphärischer Einstieg mit Alltagsszene aus der damaligen Zeit, Ankündigung des Countdowns von {L('rank')} zehn bis {L('rank')} eins, Ankündigung echter Zahlen (Gründung, Höhepunkt, Umsatz oder Filialen, und was am Ende passierte), Rätsel auf {L('rank')} eins OHNE den Namen zu nennen, und der Satz, dass es ganz am Ende aufgelöst wird.
+- Jedes Unternehmens-/Marken-Segment (~125–140 Wörter, 9–11 Sätze): beginnt mit "{L('rank')} {{10:|zehn:}} …" (in {li['name']}), dann Gründung und Aufstieg, ikonische Produkte oder Geschäftsmodell, Höhepunkt mit konkreten Zahlen (Umsatz, Filialen, Mitarbeiter), Wendepunkt/Krise und Ende oder heutiger Status.
+- Outro (~75 Wörter): prägnante Zusammenfassung, Frage an die Zuschauer, Bitte um Kommentare, Abo-Bitte, und Verabschiedung im Namen von "{ch_name}".
+- Ton: ruhiger, seriöser Wirtschafts- und Doku-Erzähler, lebendig und sachlich, kein Hype, keine Floskeln wie "Tauche ein", "unglaublich", "Legendär!". Kurze Sätze, gesprochene Sprache.
+- Zahlen, Jahreszahlen, Währungen und Abkürzungen werden als {{Anzeige|gesprochen}} geschrieben, z. B. {{1985|neunzehnhundertfünfundachtzig}}, {{80er|Achtziger}}, {{14.000 Filialen|vierzehntausend Filialen}}, {{10 Milliarden Euro|zehn Milliarden Euro}}, {{DM|D-Mark}}, {{AG|A Ge}} (in der Zielsprache {li['name']}). Im gesprochenen Teil NIE Ziffern.
+- Gesamtlänge ca. 1400–1500 Wörter (ergibt ca. 9,5–10,5 Minuten).
+- Nur belegte Fakten aus der Recherche; bei unsicheren Zahlen vorsichtig formulieren ("rund", "etwa")."""
+        ex_block = f"""Format-Referenz für Rhythmus und {{Anzeige|gesprochen}}-Syntax (NUR Struktur/Syntax übernehmen, NICHT das alte Thema oder alte Kanalnamen):
+{json.dumps(example, ensure_ascii=False, indent=1)}"""
+    sysmsg = (f'Du schreibst Doku-Sprechertexte für den YouTube-Kanal "{ch_name}" in {li["name"]}. '
+              'Antworte nur als JSON.') + lang_directive()
+    user = f"""Schreibe den Sprechertext für Folge {ep_num} "{R['title']}".
+{rules}
+
+{ex_block}
+
+Recherche:
+{json.dumps(R, ensure_ascii=False)}
+
+Ausgabe-JSON: {{"lang": "{LANG}", "segments": [{{"id": "seg_00_intro", "kind": "intro", "text": ["satz", ...]}}, ...]}}"""
+    return sysmsg, user
 
 def stage_script(ep, cfg):
     out = ep / 'script_de.json'
@@ -205,17 +291,8 @@ def stage_script(ep, cfg):
     R = jload(ep / 'research.json')
     ex = jload(BUILDER / 'style_examples' / CHANNEL.get('style_example', 'blech_asphalt/script_de.json'))['segments']
     example = {s['id']: s['text'] for s in ex if s['id'] in ('seg_00_intro', 'seg_01_platz10', 'seg_11_outro')}
-    res = qwen([{'role': 'system', 'content': 'Du schreibst deutsche Doku-Sprechertexte für YouTube. Antworte nur als JSON.' + lang_directive()},
-                {'role': 'user', 'content': f"""Schreibe den Sprechertext für Folge {cfg['ep']} "{R['title']}".
-{STYLE_RULES}
-
-Beispiel aus Folge 3 (Stil exakt übernehmen, Inhalt neu):
-{json.dumps(example, ensure_ascii=False, indent=1)}
-
-Recherche:
-{json.dumps(R, ensure_ascii=False)}
-
-Ausgabe-JSON: {{"lang": "de", "segments": [{{"id": "seg_00_intro", "kind": "intro", "text": ["satz", ...]}}, ...]}}"""}],
+    sysmsg, user = build_script_prompts(cfg['ep'], R, example)
+    res = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': user}],
                model='qwen-max', temperature=0.7, max_tokens=8192)
     res = script_fix(res)
     jdump(out, res)
@@ -243,31 +320,32 @@ def api_get(params):
 
 def clean(s): return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', s or '')).strip()
 
-def add_pages(F, car, pages, rx, ex):
+def add_pages(F, car, pages, rx, ex, min_w=1200, ar_min=1.25, ar_max=2.0):
     have = {c['title'] for c in F}; n = 0
     for p in pages:
         ii = (p.get('imageinfo') or [None])[0]
         if not ii or p['title'] in have: continue
-        if not rx.search(p['title']) or (ex and ex.search(p['title'])): continue
+        if rx and not rx.search(p['title']): continue
+        if ex and ex.search(p['title']): continue
         em = ii.get('extmetadata', {}); lic = em.get('LicenseShortName', {}).get('value', '').strip()
-        if 'jpeg' not in ii.get('mime', '') or ii['width'] < 1200: continue
+        if 'jpeg' not in ii.get('mime', '') or ii['width'] < min_w: continue
         ar = ii['width'] / max(1, ii['height'])
-        if not (1.25 <= ar <= 2.0) or not OKL.match(lic): continue
+        if not (ar_min <= ar <= ar_max) or not OKL.match(lic): continue
         F.append(dict(car=car, title=p['title'], w=ii['width'], h=ii['height'], lic=lic, author=clean(em.get('Artist', {}).get('value', '')),
                       url=ii['url'], thumb=ii.get('thumburl') or ii['url'], page=ii['descriptionurl'],
                       desc=clean(em.get('ImageDescription', {}).get('value', ''))[:300]))
         have.add(p['title']); n += 1
     return n
 
-def commons_search(F, car, rx, ex, queries):
+def commons_search(F, car, rx, ex, queries, **kw):
     n = 0
     for q in queries:
         js = api_get(dict(action='query', format='json', generator='search', gsrnamespace=6, gsrlimit=50, gsrsearch=q,
                           prop='imageinfo', iiprop='url|size|extmetadata|mime', iiurlwidth=640))
-        n += add_pages(F, car, (js.get('query') or {}).get('pages', {}).values(), rx, ex); time.sleep(0.7)
+        n += add_pages(F, car, (js.get('query') or {}).get('pages', {}).values(), rx, ex, **kw); time.sleep(0.7)
     return n
 
-def commons_cat(F, car, rx, ex, cats):
+def commons_cat(F, car, rx, ex, cats, **kw):
     n = 0
     for cat in cats:
         files, subs, cont = [], [], {}
@@ -282,7 +360,7 @@ def commons_cat(F, car, rx, ex, cats):
             files += [m['title'] for m in (js.get('query') or {}).get('categorymembers', [])]
         for i in range(0, len(files), 40):
             js = api_get(dict(action='query', format='json', titles='|'.join(files[i:i+40]), prop='imageinfo', iiprop='url|size|extmetadata|mime', iiurlwidth=640))
-            n += add_pages(F, car, (js.get('query') or {}).get('pages', {}).values(), rx, ex); time.sleep(0.4)
+            n += add_pages(F, car, (js.get('query') or {}).get('pages', {}).values(), rx, ex, **kw); time.sleep(0.4)
     return n
 
 def dl(url, dst):
@@ -293,13 +371,30 @@ def dl(url, dst):
         except Exception: time.sleep(3 * (k + 1))
     return False
 
+def build_vl_prompt(item):
+    if is_car_channel():
+        return (
+            f"Du prüfst Fotos für ein YouTube-Video über: {item['name']} ({item.get('years','')}). Erkennungsmerkmale: {item.get('vl_description','')}\n"
+            "Für jedes Bild (in Reihenfolge, nummeriert ab 0) beurteile: correct_model (genau dieses Modell/diese Generation, keine anderen Generationen), "
+            "body_ok (richtige Karosserieform, z. B. Cabrio/Kombi/Geländewagen falls im Namen), exterior (Außenansicht, das ganze Auto gut sichtbar, kein reiner Innenraum/Detail/Motor), "
+            "watermark (Wasserzeichen, eingeblendeter Text, Zeitstempel, Rahmen), quality (1-5: Schärfe, Belichtung, Bildwirkung), "
+            "is_photo (echtes Foto, keine Zeichnung/Modellauto/Spielzeug). Antworte nur JSON: "
+            '{"items":[{"i":0,"correct_model":true,"body_ok":true,"exterior":true,"watermark":false,"is_photo":true,"quality":4,"note":""}]}'
+        )
+    return (
+        f"Du prüfst Fotos für eine YouTube-Business-Dokumentation über das Unternehmen / die Marke: {item['name']} ({item.get('years','')}). "
+        f"Erkennungsmerkmale: {item.get('vl_description','')}\n"
+        "Für jedes Bild (in Reihenfolge, nummeriert ab 0) beurteile: "
+        "correct_subject (zeigt das Bild wirklich diese Firma, Marke, Filiale, Zentrale, Fabrik, ein ikonisches Produkt oder ein echtes historisches Schild/Logo dieses Unternehmens — KEIN fremdes Unternehmen, kein zufälliges Straßenbild, kein unzusammenhängendes Objekt), "
+        "framing_ok (brauchbarer Querformat-Bildausschnitt für ein 16:9-Video, Hauptmotiv klar erkennbar, nicht stark abgeschnitten), "
+        "watermark (Stock-Wasserzeichen, eingeblendeter Copyright-Text, Datumsstempel, störender Rahmen), "
+        "is_usable (echtes Foto oder hochwertiges historisches Produkt-/Schild-/Werbefoto — keine grobe Zeichnung, kein unleserlicher Text-Screenshot, kein leeres Diagramm), "
+        "quality (1-5: Schärfe, Belichtung, dokumentarische Bildwirkung). Antworte nur JSON: "
+        '{"items":[{"i":0,"correct_subject":true,"framing_ok":true,"watermark":false,"is_usable":true,"quality":4,"note":""}]}'
+    )
+
 def vl_check(car, items):
-    content = [{'type': 'text', 'text':
-        f"Du prüfst Fotos für ein YouTube-Video über: {car['name']} ({car.get('years','')}). Erkennungsmerkmale: {car.get('vl_description','')}\n"
-        "Für jedes Bild (in Reihenfolge, nummeriert ab 0) beurteile: correct_model (genau dieses Modell/diese Generation, keine anderen Generationen), "
-        "body_ok (richtige Karosserieform, z. B. Cabrio/Kombi/Geländewagen falls im Namen), exterior (Außenansicht, das ganze Auto gut sichtbar, kein reiner Innenraum/Detail/Motor), "
-        "watermark (Wasserzeichen, eingeblendeter Text, Zeitstempel, Rahmen), quality (1-5: Schärfe, Belichtung, Bildwirkung), "
-        "is_photo (echtes Foto, keine Zeichnung/Modellauto/Spielzeug). Antworte nur JSON: {\"items\":[{\"i\":0,\"correct_model\":true,\"body_ok\":true,\"exterior\":true,\"watermark\":false,\"is_photo\":true,\"quality\":4,\"note\":\"\"}]}"}]
+    content = [{'type': 'text', 'text': build_vl_prompt(car)}]
     for idx, p in items:
         content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(Path(p).read_bytes()).decode()}})
     try:
@@ -313,19 +408,39 @@ def stage_images(ep, cfg, per_car=9):
     R = jload(ep / 'research.json'); C = ep / 'work/commons'
     Ff = C / 'candidates.json'; F = jload(Ff, [])
     done = jload(C / 'searched.json', [])
+    min_w_init = 1200 if is_car_channel() else 1000
+    ar_min_init, ar_max_init = (1.25, 2.0) if is_car_channel() else (1.2, 2.15)
     for car in R['cars']:
         if car['prefix'] in done: continue
-        rx = re.compile(car['title_regex'], re.I); ex = re.compile(car['exclude_regex'], re.I) if car.get('exclude_regex') else None
-        a = commons_search(F, car['prefix'], rx, ex, car.get('commons_queries', []))
-        b = commons_cat(F, car['prefix'], rx, ex, car.get('commons_categories', []))
+        rx = re.compile(car['title_regex'], re.I) if car.get('title_regex') else None
+        ex = re.compile(car['exclude_regex'], re.I) if car.get('exclude_regex') else None
+        a = commons_search(F, car['prefix'], rx, ex, car.get('commons_queries', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init)
+        b = commons_cat(F, car['prefix'], rx, ex, car.get('commons_categories', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init)
         tot = sum(1 for c in F if c['car'] == car['prefix'])
-        if tot < 12:
-            # Auto-broaden search with cleaned model name and relaxed regex before giving up
+        target_pool = 12 if is_car_channel() else 18
+        if tot < target_pool:
+            # Auto-broaden search with cleaned name and relaxed regex before giving up
             clean_name = re.sub(r'\([^)]*\)', '', car['name']).strip()
             toks = [t for t in re.split(r'[\s/-]+', clean_name) if len(t) >= 2]
-            loose_rx = re.compile('.*'.join(re.escape(t) for t in toks[:2]), re.I) if len(toks) >= 2 else rx
-            extra_q = list(dict.fromkeys([clean_name, car['name'], ' '.join(toks[:3])]))
-            c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q)
+            if is_car_channel():
+                loose_rx = re.compile('.*'.join(re.escape(t) for t in toks[:2]), re.I) if len(toks) >= 2 else rx
+                extra_q = list(dict.fromkeys([clean_name, car['name'], ' '.join(toks[:3])]))
+                c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q, min_w=1200, ar_min=1.25, ar_max=2.0)
+            else:
+                main_tok = max(toks, key=len) if toks else clean_name
+                loose_rx = re.compile(re.escape(main_tok), re.I) if len(main_tok) >= 3 else None
+                extra_q = list(dict.fromkeys([
+                    clean_name,
+                    f'{clean_name} Filiale',
+                    f'{clean_name} Gebäude',
+                    f'{clean_name} Logo',
+                    f'{clean_name} Produkt',
+                    f'{clean_name} store',
+                    f'{clean_name} headquarters',
+                ]))
+                c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q, min_w=850, ar_min=1.15, ar_max=2.25)
+                if sum(1 for c in F if c['car'] == car['prefix']) < 12 and car.get('commons_categories'):
+                    c_add += commons_cat(F, car['prefix'], None, ex, car.get('commons_categories', []), min_w=850, ar_min=1.15, ar_max=2.25)
             tot = sum(1 for c in F if c['car'] == car['prefix'])
             print(car['prefix'], 'auto-broadened +', c_add, 'total', tot, flush=True)
         done.append(car['prefix']); jdump(Ff, F); jdump(C / 'searched.json', done)
@@ -354,7 +469,10 @@ def stage_images(ep, cfg, per_car=9):
         scored = []
         for j, tp, sharp in batch:
             v = vl.get(j, {})
-            ok = v.get('correct_model') and v.get('body_ok', True) and v.get('exterior') and not v.get('watermark') and v.get('is_photo', True)
+            if is_car_channel():
+                ok = v.get('correct_model') and v.get('body_ok', True) and v.get('exterior') and not v.get('watermark') and v.get('is_photo', True)
+            else:
+                ok = v.get('correct_subject') and v.get('framing_ok', True) and not v.get('watermark') and v.get('is_usable', True)
             c = dict(cands[j]); c.update(vl=v, sharp=round(sharp, 1), thumb_path=str(tp), ok=bool(ok))
             c['score'] = (float(v.get('quality', 0) or 0) * 10 + min(sharp, 3000) / 300 + min(c['w'], 4000) / 1000) if ok else -1
             scored.append(c)
@@ -386,13 +504,14 @@ def stage_images(ep, cfg, per_car=9):
     (ep / 'public/img').mkdir(parents=True, exist_ok=True)
     for f in (ep / 'img').glob('*.jpg'): shutil.copy(f, ep / 'public/img' / f.name)
     print('images', len(credits))
-    # Hard gate: every single car must have at least 6 real verified photos
+    # Hard gate: every single item must have at least min_photos_per_item (default 6) real verified photos
+    min_p = min_photos()
     low = []
     for car in R['cars']:
         pre = car['prefix']
         cnt = len(list((ep / 'img').glob(f'{pre}_*.jpg')))
-        if cnt < 6:
-            low.append(f"{car['name']} ({pre}): {cnt} photos (min 6)")
+        if cnt < min_p:
+            low.append(f"{car['name']} ({pre}): {cnt} photos (min {min_p})")
     if low:
         raise SystemExit('IMAGE GATE FAILED — zu wenig Fotos vor dem Render: ' + '; '.join(low))
 
@@ -424,16 +543,19 @@ def stage_beats(ep, cfg):
         imgs[c['prefix']] = sorted('img/' + p.name for p in (ep / 'img').glob(c['prefix'] + '_*.jpg'))
     allp = [p for c in R['cars'] for p in imgs[c['prefix']]]
     def im(prefix, k):
-        L = imgs.get(prefix)
-        if not L:
-            raise SystemExit(f'BEATS GATE FAILED: no photos for prefix {prefix!r} — refusing to substitute another car')
-        return L[k % len(L)]
+        L_im = imgs.get(prefix)
+        if not L_im:
+            raise SystemExit(f'BEATS GATE FAILED: no photos for prefix {prefix!r} — refusing to substitute another item')
+        return L_im[k % len(L_im)]
     def any_im(k):
         order = [c['prefix'] for c in R['cars']]
         p = order[(k * 3) % len(order)]
         return im(p, k // len(order))
     plan = {'music': {'file': 'music_pad.wav', 'db': -26}, 'segments': {}}
-    cat = R.get('category_word', 'Autos')
+    ch_name = channel_name()
+    car_mode = is_car_channel()
+    cat = R.get('category_word', 'Autos' if car_mode else 'Marken')
+    plural = R.get('plural') or cat
     for si_seg, s in enumerate(sc['segments']):
         sid = s['id']; W = jload(ep / 'audio' / (sid + '.words.json'))
         words = W['words']; dur = W['info']['final_secs']
@@ -447,20 +569,29 @@ def stage_beats(ep, cfg):
         st = [bysent[i][0]['s'] if i in bysent else 0 for i in range(ns)] + [dur]
         if sid.endswith('intro'):
             mos = [any_im(k) for k in range(6)]
-            add(None, type='mosaic', imgs=mos, title='80er & 90er', sub='Die Kult-' + R.get('plural', cat))
+            if car_mode:
+                add(None, type='mosaic', imgs=mos, title='80er & 90er', sub='Die Kult-' + plural)
+            else:
+                add(None, type='mosaic', imgs=mos, title=cut(R.get('era_badge') or 'Top 10', 18), sub=cut(plural, 32))
             k = 1
             for i in range(1, ns):
                 first = bysent[i][0]['d']
                 txt = ' '.join(disp_tokens(sents[i]))
-                if i == ns - 1 or 'Platz eins' in txt or 'Platz {1' in sents[i] and i >= ns - 2:
-                    add([i, first], type='mystery', img=im(R['cars'][-1]['prefix'], 3 if i == ns - 1 else 2), sub=R.get('platz1_raetsel_kurz', 'Wer steht auf Platz 1?'))
-                elif 'herunter' in txt or 'Wir zählen' in txt:
-                    add([i, first], type='title', img=any_im(7), kicker='Der Countdown', lines=['10 Kult-' + R.get('plural', cat), 'Platz 10 → 1'])
+                if i == ns - 1 or ('Platz eins' in txt or 'Platz {1' in sents[i] or (L('rank').lower() in txt.lower() and i >= ns - 2)):
+                    add([i, first], type='mystery', img=im(R['cars'][-1]['prefix'], 3 if i == ns - 1 else 2), sub=R.get('platz1_raetsel_kurz', f'Wer steht auf {L("rank")} 1?'))
+                elif 'herunter' in txt or 'Wir zählen' in txt or 'countdown' in txt.lower():
+                    if car_mode:
+                        add([i, first], type='title', img=any_im(7), kicker='Der Countdown', lines=['10 Kult-' + plural, 'Platz 10 → 1'])
+                    else:
+                        add([i, first], type='title', img=any_im(7), kicker='Top 10', lines=[cut(plural, 26), f'{L("rank")} 10 → 1'])
                     if st[i+1] - st[i] > 5.5:
                         mid = bysent[i][len(bysent[i]) // 2]['d']
                         add([i, mid], type='photo', img=any_im(8), dir=-1)
-                elif 'Zahlen' in txt:
-                    add([i, first], type='photo', img=any_im(9), tags=['Bauzeit', 'Technik', 'Stückzahlen', 'Preis heute'])
+                elif 'Zahlen' in txt or 'numbers' in txt.lower():
+                    tags = ['Bauzeit', 'Technik', 'Stückzahlen', 'Preis heute'] if car_mode else (
+                        ['Founded', 'Peak', 'Numbers', 'Status'] if LANG == 'en' else ['Gründung', 'Blütezeit', 'Zahlen', 'Status heute']
+                    )
+                    add([i, first], type='photo', img=any_im(9), tags=tags)
                 else:
                     b = dict(type='photo', img=any_im(k))
                     if k % 2 == 0: b['dir'] = -1
@@ -469,19 +600,23 @@ def stage_beats(ep, cfg):
                         mid = bysent[i][len(bysent[i]) * 3 // 5]['d']
                         add([i, mid], type='photo', img=any_im(k + 10), cap=None)
         elif sid.endswith('outro'):
-            add(None, type='mosaic', imgs=[im(c['prefix'], 1) for c in R['cars'][:6]], title='Top 10', sub='Kult-' + R.get('plural', cat) + ' der 80er & 90er')
+            if car_mode:
+                add(None, type='mosaic', imgs=[im(c['prefix'], 1) for c in R['cars'][:6]], title='Top 10', sub='Kult-' + plural + ' der 80er & 90er')
+            else:
+                add(None, type='mosaic', imgs=[im(c['prefix'], 1) for c in R['cars'][:6]], title='Top 10', sub=cut(plural, 32))
             for i in range(1, ns):
                 first = bysent[i][0]['d']; txt = ' '.join(disp_tokens(sents[i]))
-                if 'Welcher' in txt:
-                    add([i, first], type='mosaic', imgs=[im(c['prefix'], 2) for c in R['cars'][4:]], title='Euer ' + cat + '?', sub='Schreibt es in die Kommentare')
-                elif 'Abo' in txt:
-                    add([i, first], type='title', img=im(R['cars'][-1]['prefix'], 4), kicker='Blech & Asphalt', lines=['Abo da lassen!'])
-                elif 'nächsten Mal' in txt:
-                    add([i, first], type='photo', img=im(R['cars'][-1]['prefix'], 0), big='Bis bald!', sub='Blech & Asphalt')
-                elif 'Manche' in txt:
+                if 'Welcher' in txt or 'Welche' in txt or 'Kommentar' in txt or 'comment' in txt.lower():
+                    add([i, first], type='mosaic', imgs=[im(c['prefix'], 2) for c in R['cars'][4:]],
+                        title=('Euer ' + cat + '?' if car_mode else ('Your favorite?' if LANG == 'en' else 'Euer Favorit?')),
+                        sub=('Write it in the comments' if LANG == 'en' else 'Schreibt es in die Kommentare'))
+                elif 'Abo' in txt or 'subscribe' in txt.lower():
+                    add([i, first], type='title', img=im(R['cars'][-1]['prefix'], 4), kicker=ch_name, lines=['Subscribe!' if LANG == 'en' else 'Abo da lassen!'])
+                elif 'nächsten Mal' in txt or 'next time' in txt.lower() or i == ns - 1:
+                    add([i, first], type='photo', img=im(R['cars'][-1]['prefix'], 0), big=('See you soon!' if LANG == 'en' else 'Bis bald!'), sub=ch_name)
+                elif car_mode and 'Manche' in txt:
                     lo = min(R['cars'], key=lambda c: float(re.sub(r'[^\d]', '', str(c['facts'].get('marktwert_dez_2026_eur', '0')).split('bis')[0]) or 0))
                     hi = R['cars'][-1]
-                    fv = lambda c: str(c['facts'].get('marktwert_dez_2026_eur', '')).replace(' bis ', '–') + ' €'
                     add([i, first], type='compare', vs='↔', sides=[dict(img=im(lo['prefix'], 0), name='noch günstig', value='ab ' + str(lo['facts'].get('marktwert_dez_2026_eur', '')).split(' bis ')[0] + ' €', sub='z. B. ' + lo['short']),
                                                                    dict(img=im(hi['prefix'], 0), name='gesuchter Klassiker', value='bis ' + str(hi['facts'].get('marktwert_dez_2026_eur', '')).split(' bis ')[-1] + ' €', sub='z. B. ' + hi['short'], win=True)])
                 else:
@@ -497,26 +632,46 @@ def stage_beats(ep, cfg):
                 txt = ' '.join(disp_tokens(sents[i]))
                 last = i == ns - 1
                 seglen = st[i+1] - st[i]
-                if last and ('Euro' in txt or 'kostet' in txt or 'liegt' in txt):
+                if car_mode and last and ('Euro' in txt or 'kostet' in txt or 'liegt' in txt):
                     val = str(c['facts'].get('marktwert_dez_2026_eur', '')).replace(' bis ', '–') + ' €'
                     heute = next((w['d'] for w in ws if w['d'].startswith('Heute') or w['d'].startswith('Ein') or w['d'].startswith('Für')), first)
                     add([i, heute], type='photo', img=im(p, k), big=val, sub=c['short'] + ' · guter Zustand', dir=-1); k += 1
                     continue
+                if not car_mode and last:
+                    hm = str(c['facts'].get('headline_metric') or c['facts'].get('ende_oder_status') or '').strip()
+                    if hm:
+                        hsub = str(c['facts'].get('headline_metric_sub') or '').strip()
+                        sub_txt = c['short'] + (f' · {hsub}' if hsub else '')
+                        add([i, first], type='photo', img=im(p, k), big=cut(hm, 24), sub=cut(sub_txt, 38), dir=-1); k += 1
+                        continue
                 if i == 1 and not used_timeline:
                     ys_ = [int(y) for y in re.findall(r'\d{4}', str(c.get('years', '')))]
-                    fr = ys_[0] if ys_ else int(c.get('from') or 1980); to = ys_[1] if len(ys_) > 1 else (2016 if c['prefix'] == 'lr' else 1999)
+                    fr = ys_[0] if ys_ else int(c.get('from') or 1980)
+                    if len(ys_) > 1:
+                        to = ys_[1]
+                    elif car_mode:
+                        to = 2016 if c['prefix'] == 'lr' else 1999
+                    else:
+                        to = int(c.get('to') or 2026)
                     marks = [dict(y=fr, label=c['short'][:18])]
-                    yrs = [int(y) for y in re.findall(r'\b(19[7-9]\d|20[0-2]\d)\b', ' '.join(t for x in sents for t in disp_tokens(x)))]
+                    yr_pat = r'\b(19[7-9]\d|20[0-2]\d)\b' if car_mode else r'\b(18\d\d|19\d\d|20[0-2]\d)\b'
+                    yrs = [int(y) for y in re.findall(yr_pat, ' '.join(t for x in sents for t in disp_tokens(x)))]
                     for y in sorted(set(yrs)):
                         if fr < y < to and len(marks) < 4: marks.append(dict(y=y, label=str(y)))
-                    if to > fr: marks.append(dict(y=to, label='Facelift' if str(c.get('years','')).startswith('seit') else ('Ende' if to < 2010 else str(to))))
-                    add([i, first], type='timeline', img=im(p, k), title=c['short'] + ' · Bauzeit', **{'from': fr, 'to': to}, marks=marks[:5]); k += 1
+                    if to > fr:
+                        if car_mode:
+                            end_lbl = 'Facelift' if str(c.get('years', '')).startswith('seit') else ('Ende' if to < 2010 else str(to))
+                        else:
+                            end_lbl = ('Today' if LANG == 'en' else 'Heute') if str(c.get('years', '')).lower().startswith(('seit', 'since')) else str(to)
+                        marks.append(dict(y=to, label=end_lbl))
+                    tl_suffix = ' · Bauzeit' if car_mode else (' · Timeline' if LANG == 'en' else ' · Historie')
+                    add([i, first], type='timeline', img=im(p, k), title=c['short'] + tl_suffix, **{'from': fr, 'to': to}, marks=marks[:5]); k += 1
                     used_timeline = True
                     if seglen > 6.5:
                         mid = ws[len(ws) // 2]['d']
                         add([i, mid], type='photo', img=im(p, k), dir=-1); k += 1
                     continue
-                if not used_spec and i in (3, 4, 5) and ('Motor' in txt or 'Technik' in txt or 'Leiterrahmen' in txt or 'Allrad' in txt or 'Unter' in txt):
+                if car_mode and not used_spec and i in (3, 4, 5) and ('Motor' in txt or 'Technik' in txt or 'Leiterrahmen' in txt or 'Allrad' in txt or 'Unter' in txt):
                     rows = [dict(k='Bauzeit', v=c['years'])]
                     mot = str(c['facts'].get('motoren_leistung', ''))
                     if mot: rows.append(dict(k='Motoren', v=cut(mot, 30)))
@@ -525,20 +680,49 @@ def stage_beats(ep, cfg):
                     add([i, first], type='spec', img=im(p, k), title=c['short'], rows=rows[:5]); k += 1
                     used_spec = True
                     continue
-                m = re.search(r'\b(\d[\d\.]*)\s*(Millionen|Exemplare|Stück)', txt)
-                if m and ('entstanden' in txt or 'gebaut' in txt or 'Produktion' in txt):
-                    num = m.group(1).replace('.', '')
-                    try:
-                        v = float(m.group(1).replace('.', '').replace(',', '.')) if '.' not in m.group(1) or len(m.group(1).split('.')[-1]) == 3 else float(m.group(1))
-                    except Exception: v = None
-                    if ',' in m.group(1):
-                        v = float(m.group(1).replace(',', '.'))
-                        add([i, first], type='counter', img=im(p, k), value=v, dec=1, unit='Mio.', label=c['short'] + ' gebaut'); k += 1; continue
-                    if v and v >= 1000:
-                        add([i, first], type='counter', img=im(p, k), value=int(v), label=c['short'] + ' gebaut', sub=txt[:40]); k += 1; continue
+                if not car_mode and not used_spec and i in (3, 4, 5) and (i == 4 or any(w in txt for w in ('Umsatz', 'Filial', 'Mitarbeiter', 'Marke', 'Produkt', 'Konzern', 'Gründung', 'Milliarden', 'Millionen', 'revenue', 'stores', 'employees', 'founded'))):
+                    rows = []
+                    f_ = c['facts']
+                    if f_.get('gruendung'): rows.append(dict(k='Founded' if LANG == 'en' else 'Gründung', v=cut(f_['gruendung'], 30)))
+                    elif c.get('years'): rows.append(dict(k='Era' if LANG == 'en' else 'Zeitraum', v=cut(c['years'], 30)))
+                    if f_.get('bluetezeit'): rows.append(dict(k='Peak' if LANG == 'en' else 'Blütezeit', v=cut(f_['bluetezeit'], 30)))
+                    if f_.get('kennzahlen'): rows.append(dict(k='Scale' if LANG == 'en' else 'Kennzahlen', v=cut(f_['kennzahlen'], 30), hl=True))
+                    if f_.get('ende_oder_status'): rows.append(dict(k='Status', v=cut(f_['ende_oder_status'], 30)))
+                    for bi, b in enumerate(f_.get('besonderheiten', [])[:2]):
+                        if len(rows) < 5:
+                            rows.append(dict(k=('Highlight' if LANG == 'en' else 'Merkmal') if bi == 0 else ' ', v=cut(b, 30)))
+                    if rows:
+                        add([i, first], type='spec', img=im(p, k), title=c['short'], rows=rows[:5]); k += 1
+                        used_spec = True
+                        continue
+                if car_mode:
+                    m = re.search(r'\b(\d[\d\.]*)\s*(Millionen|Exemplare|Stück)', txt)
+                    if m and ('entstanden' in txt or 'gebaut' in txt or 'Produktion' in txt):
+                        try:
+                            v = float(m.group(1).replace('.', '').replace(',', '.')) if '.' not in m.group(1) or len(m.group(1).split('.')[-1]) == 3 else float(m.group(1))
+                        except Exception: v = None
+                        if ',' in m.group(1):
+                            v = float(m.group(1).replace(',', '.'))
+                            add([i, first], type='counter', img=im(p, k), value=v, dec=1, unit='Mio.', label=c['short'] + ' gebaut'); k += 1; continue
+                        if v and v >= 1000:
+                            add([i, first], type='counter', img=im(p, k), value=int(v), label=c['short'] + ' gebaut', sub=txt[:40]); k += 1; continue
+                else:
+                    m = re.search(r'\b(\d[\d\.,]*)\s*(Milliarden|Millionen|Filialen|Mitarbeiter|Märkte|Standorte|stores|employees|billion|million)', txt, re.I)
+                    if m:
+                        raw_n = m.group(1)
+                        unit_w = m.group(2)
+                        try:
+                            v = float(raw_n.replace('.', '').replace(',', '.')) if ('.' not in raw_n or len(raw_n.split('.')[-1]) == 3) else float(raw_n)
+                        except Exception: v = None
+                        if v and unit_w.lower() in ('milliarden', 'billion'):
+                            add([i, first], type='counter', img=im(p, k), value=v, dec=(1 if ',' in raw_n or '.' in raw_n else 0), unit='Mrd.' if LANG == 'de' else 'B', label=c['short']); k += 1; continue
+                        if v and unit_w.lower() in ('millionen', 'million'):
+                            add([i, first], type='counter', img=im(p, k), value=v, dec=(1 if ',' in raw_n or '.' in raw_n else 0), unit='Mio.' if LANG == 'de' else 'M', label=c['short']); k += 1; continue
+                        if v and v >= 100:
+                            add([i, first], type='counter', img=im(p, k), value=int(v), label=f"{c['short']} · {unit_w}"); k += 1; continue
                 b = dict(type='photo', img=im(p, k)); k += 1
                 if i % 3 == 0: b['dir'] = -1
-                yr = re.search(r'\b(19[7-9]\d|20[01]\d)\b', txt)
+                yr = re.search(r'\b(19[7-9]\d|20[01]\d)\b' if car_mode else r'\b(18\d\d|19\d\d|20[0-2]\d)\b', txt)
                 if yr and i % 2 == 1: b['cap'] = c['short'] + ' · ' + yr.group(1)
                 elif yr: b['stamp'] = yr.group(1)
                 add([i, first], **b)
@@ -625,8 +809,61 @@ def seg_bounds(ep):
 
 
 # ---------------------------------------------------------------- 6b preflight (hard gate before 50-min render)
+def build_meta_prompts(ep_num, R):
+    ch_name = channel_name()
+    li = SUPPORTED_LANGUAGES[LANG]
+    item_names = [c['name'] for c in sorted(R['cars'], key=lambda x: -int(x['rank']))]
+    if is_car_channel():
+        sysmsg = f'Du schreibst YouTube-Metadaten für den Kanal "{ch_name}" in {li["name"]}. Antworte nur als JSON.' + lang_directive()
+        user = (
+            f'Folge {ep_num}: "{R["title"]}". Kategorie: {R.get("category_word")}.\n'
+            f'Autos (Platz 10 -> Platz 1): {json.dumps(item_names, ensure_ascii=False)}\n'
+            f'Platz-1-Rätsel: {R.get("platz1_raetsel", "")}\n\n'
+            'Erzeuge JSON mit genau diesen Feldern:\n'
+            '{"intro": "2-4 Sätze für den Anfang der YouTube-Beschreibung mit Hinweis auf Platz 1 ohne Namen", '
+            '"outro": "1-2 Sätze Frage an die Zuschauer für Kommentare", '
+            f'"tags": ["genau 20 YouTube-Tags in {li["name"]} inkl. aller 10 Autos und 80er/90er/Youngtimer"]}}'
+        )
+    else:
+        niche = CHANNEL.get('niche', 'Business-Dokumentation')
+        sysmsg = f'Du schreibst YouTube-Metadaten und Thumbnail-Texte für den Kanal "{ch_name}" ({niche}) in {li["name"]}. Antworte nur als JSON.' + lang_directive()
+        user = (
+            f'Folge {ep_num}: "{R["title"]}". Kategorie: {R.get("category_word")}.\n'
+            f'Einträge ({L("rank")} 10 -> {L("rank")} 1): {json.dumps(item_names, ensure_ascii=False)}\n'
+            f'Platz-1-Rätsel: {R.get("platz1_raetsel", "")}\n\n'
+            'Erzeuge JSON mit genau diesen Feldern:\n'
+            '{"intro": "2-4 Sätze für den Anfang der YouTube-Beschreibung mit Hinweis auf Platz 1 ohne Namen", '
+            '"outro": "1-2 Sätze Frage an die Zuschauer für Kommentare", '
+            '"thumb_headline": "klickstarke Thumbnail-Headline in GROSSBUCHSTABEN (1-3 Wörter, max 18 Zeichen, z. B. VERSCHWUNDEN! oder PLEITE-GIGANTEN!)", '
+            '"thumb_banner": "kurzer Banner-Text in GROSSBUCHSTABEN (max 34 Zeichen, z. B. 10 DEUTSCHE KULT-MARKEN)", '
+            '"thumb_badge": "kurzes Badge (max 14 Zeichen, z. B. 80er & 90er oder BUSINESS DOKU)", '
+            f'"tags": ["genau 20 YouTube-Tags in {li["name"]} inkl. aller 10 Marken/Unternehmen plus Wirtschaftsgeschichte/Business-Doku-Tags"]}}'
+        )
+    return sysmsg, user
+
 def ensure_thumb_and_meta_configs(ep, cfg):
     R = jload(ep / 'research.json')
+    mt_path = ep / 'metadata_text.json'
+    if not mt_path.exists():
+        sysmsg, user = build_meta_prompts(cfg['ep'], R)
+        mt = qwen([
+            {'role': 'system', 'content': sysmsg},
+            {'role': 'user', 'content': user}
+        ], model='qwen-max', temperature=0.4)
+        tags = list(dict.fromkeys(str(t).strip() for t in mt.get('tags', []) if str(t).strip()))
+        if is_car_channel():
+            extras = ['Autos der 80er', 'Autos der 90er', 'Youngtimer', 'Auto Nostalgie', 'Klassiker', channel_name(), 'Oldtimer', 'Kultautos', 'Autogeschichte', 'Top 10 Autos']
+        elif LANG == 'en':
+            extras = ['Business Documentary', 'Company History', 'Corporate Collapse', 'Business Case Study', 'Brand History', 'Vanished Brands', 'Economics', 'Top 10', 'Business Stories', channel_name()]
+        else:
+            extras = ['Wirtschaftsgeschichte', 'Deutsche Marken', 'Business Doku', 'Unternehmensgeschichte', 'Kultmarken', 'Insolvenz', 'Wirtschaft', 'Dokumentation', 'Top 10', 'Markengeschichte', channel_name(), '80er und 90er']
+        for extra in extras:
+            if extra not in tags and len(tags) < 20:
+                tags.append(extra)
+        mt['tags'] = tags[:20]
+        jdump(mt_path, mt)
+        print('preflight: auto-created metadata_text.json with', len(mt['tags']), 'tags')
+    M = jload(mt_path, {})
     tc_path = ep / 'thumbnail_config.json'
     if not tc_path.exists():
         # Pick Platz 1 photo 0 as hero bg and Platz 2 photo 0 as inset
@@ -636,55 +873,44 @@ def ensure_thumb_and_meta_configs(ep, cfg):
         in_files = sorted((ep / 'img').glob(f'{p2}_*.jpg'))
         if not bg_files or not in_files:
             raise SystemExit('PREFLIGHT FAILED: cannot auto-create thumbnail_config.json (missing Platz 1/2 photos)')
-        cat_pl = R.get('plural') or R.get('category_word') or 'AUTOS'
+        if is_car_channel():
+            cat_pl = R.get('plural') or R.get('category_word') or 'AUTOS'
+            headline = f'KULT-{cat_pl.upper()}!'
+            banner = 'ECHTE KLASSIKER DER 80ER & 90ER'
+            badge = '80er & 90er'
+        else:
+            cat_pl = R.get('plural') or R.get('category_word') or ('BRANDS' if LANG == 'en' else 'MARKEN')
+            headline = (M.get('thumb_headline') or f'TOP 10 {cat_pl.upper()}!')[:22]
+            banner = (M.get('thumb_banner') or cut(R.get('title', cat_pl), 34).upper())[:36]
+            badge = (M.get('thumb_badge') or R.get('era_badge') or 'TOP 10')[:16]
         tc = {
             'bg': 'img/' + bg_files[0].name,
             'bg_focus': [0.5, 0.58],
             'inset': 'img/' + in_files[0].name,
             'inset_focus': [0.5, 0.55],
-            'headline': f'KULT-{cat_pl.upper()}!',
-            'banner': 'ECHTE KLASSIKER DER 80ER & 90ER',
+            'headline': headline,
+            'banner': banner,
+            'badge': badge,
             'accent': [242, 162, 58]
         }
         jdump(tc_path, tc)
         print('preflight: auto-created thumbnail_config.json', tc['bg'], tc['inset'])
-    mt_path = ep / 'metadata_text.json'
-    if not mt_path.exists():
-        car_names = [c['name'] for c in sorted(R['cars'], key=lambda x: -int(x['rank']))]
-        mt = qwen([
-            {'role': 'system', 'content': 'Du schreibst YouTube-Metadaten auf Deutsch für den Kanal "Blech & Asphalt". Antworte nur als JSON.' + lang_directive()},
-            {'role': 'user', 'content': (
-                f'Folge {cfg["ep"]}: "{R["title"]}". Kategorie: {R.get("category_word")}.\n'
-                f'Autos (Platz 10 -> Platz 1): {json.dumps(car_names, ensure_ascii=False)}\n'
-                f'Platz-1-Rätsel: {R.get("platz1_raetsel", "")}\n\n'
-                'Erzeuge JSON mit genau diesen Feldern:\n'
-                '{"intro": "2-4 Sätze für den Anfang der YouTube-Beschreibung mit Hinweis auf Platz 1 ohne Namen", '
-                '"outro": "1-2 Sätze Frage an die Zuschauer für Kommentare", '
-                '"tags": ["genau 20 deutsche YouTube-Tags inkl. aller 10 Autos und 80er/90er/Youngtimer"]}'
-            )}
-        ], model='qwen-max', temperature=0.4)
-        tags = list(dict.fromkeys(mt.get('tags', [])))
-        while len(tags) < 20:
-            for extra in ['Autos der 80er', 'Autos der 90er', 'Youngtimer', 'Auto Nostalgie', 'Klassiker', 'Blech und Asphalt', 'Oldtimer']:
-                if extra not in tags and len(tags) < 20: tags.append(extra)
-            break
-        mt['tags'] = tags[:20]
-        jdump(mt_path, mt)
-        print('preflight: auto-created metadata_text.json with', len(mt['tags']), 'tags')
 
 def stage_preflight(ep, cfg):
     R = jload(ep / 'research.json')
-    if not R or len(R.get('cars', [])) != 10:
-        raise SystemExit('PREFLIGHT FAILED: research.json must have exactly 10 cars')
+    n_expected = items_count()
+    min_p = min_photos()
+    if not R or len(R.get('cars', [])) != n_expected:
+        raise SystemExit(f'PREFLIGHT FAILED: research.json must have exactly {n_expected} items')
     if R.get('wrong_topic'):
         raise SystemExit('PREFLIGHT FAILED: unresolved wrong_topic entries in research.json: ' + json.dumps(R['wrong_topic'], ensure_ascii=False))
-    # 1. Verify >=6 photos per car in both img/ and public/img/
+    # 1. Verify >=min_photos photos per item in both img/ and public/img/
     for c in R['cars']:
         pre = c['prefix']
         n_img = len(list((ep / 'img').glob(f'{pre}_*.jpg')))
         n_pub = len(list((ep / 'public/img').glob(f'{pre}_*.jpg')))
-        if n_img < 6 or n_pub < 6:
-            raise SystemExit(f'PREFLIGHT FAILED: {c["name"]} ({pre}) has only {n_img} img / {n_pub} public/img photos (min 6)')
+        if n_img < min_p or n_pub < min_p:
+            raise SystemExit(f'PREFLIGHT FAILED: {c["name"]} ({pre}) has only {n_img} img / {n_pub} public/img photos (min {min_p})')
     # 2. Verify episode.json car segments use ONLY their own car's photos
     E = jload(ep / 'episode.json')
     if not E or not E.get('segments'):
@@ -724,7 +950,7 @@ def stage_preflight(ep, cfg):
         raise SystemExit('PREFLIGHT FAILED: thumbnail_config.json invalid or referenced images missing')
     if not M or not M.get('intro') or not M.get('outro') or len(M.get('tags', [])) != 20:
         raise SystemExit('PREFLIGHT FAILED: metadata_text.json invalid (needs intro, outro, 20 tags)')
-    print('PREFLIGHT PASSED: 10/10 cars verified, >=6 photos each, 0 cross-car mismatches, thumb & meta configs ready')
+    print(f'PREFLIGHT PASSED: {n_expected}/{n_expected} items verified, >={min_p} photos each, 0 cross-item mismatches, thumb & meta configs ready')
 
 # ---------------------------------------------------------------- 7 render
 def stage_render(ep, cfg):
@@ -767,7 +993,7 @@ def stage_master(ep, cfg):
     r = subprocess.run(['ffmpeg', '-hide_banner', '-nostdin'] + ins + ['-filter_complex', fc + ';[a]loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json[ao]', '-map', '[v]', '-f', 'null', '-', '-map', '[ao]', '-f', 'null', '-'], capture_output=True, text=True)
     t = r.stderr; j = json.loads(t[t.rindex('{'):t.rindex('}') + 1]); jdump(C / 'loud1.json', j); print(j)
     out = ep / ('ep%02d_full_1440p.mp4' % cfg['ep'])
-    limit = 470 * 1024 * 1024
+    limit = min(470, int(CHANNEL.get('max_file_mb', 480)) - 10) * 1024 * 1024
     for crf in cfg.get('crf_list', [20, 21, 22, 23, 24]):
         subprocess.run(['ffmpeg', '-hide_banner', '-nostdin', '-y'] + ins + ['-filter_complex',
             fc + ';[v]fps=30,scale=2560:1440:flags=lanczos,format=yuv420p[vo];[a]loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=%s:measured_TP=%s:measured_LRA=%s:measured_thresh=%s:offset=%s:linear=true:print_format=summary,aresample=48000[ao]' % (j['input_i'], j['input_tp'], j['input_lra'], j['input_thresh'], j['target_offset']),
@@ -782,7 +1008,7 @@ def stage_master(ep, cfg):
 # ---------------------------------------------------------------- chapters
 def chapters(ep):
     e = jload(ep / 'episode.json'); R = jload(ep / 'research.json')
-    names = {10 - i: c['chapter'].split(':', 1)[1].strip() for i, c in enumerate(R['cars'])}
+    names = {int(c['rank']): (c.get('chapter', '').split(':', 1)[1].strip() if ':' in str(c.get('chapter', '')) else c['name']) for c in R['cars']}
     out = []; t = 0.0
     for s in e['segments']:
         mm, ss = divmod(int(t), 60)
@@ -838,7 +1064,7 @@ def stage_thumb(ep, cfg):
     sh = Image.new('RGBA', fr.size, (0, 0, 0, 0)); sh.paste((0, 0, 0, 150), mask=fr.split()[3]); sh = sh.filter(ImageFilter.GaussianBlur(10))
     bg = bg.convert('RGBA'); bg.alpha_composite(sh, (W - fr.width - 22, H - fr.height - 12)); bg.alpha_composite(fr, (W - fr.width - 30, H - fr.height - 22))
     d = ImageDraw.Draw(bg)
-    fp = font('inter.ttf', 40, 800); t = '80er & 90er'; bb = d.textbbox((0, 0), t, font=fp)
+    fp = font('inter.ttf', 40, 800); t = T.get('badge') or ('80er & 90er' if is_car_channel() else 'TOP 10'); bb = d.textbbox((0, 0), t, font=fp)
     pw2 = bb[2] - bb[0] + 48; d.rounded_rectangle([30, H - 96, 30 + pw2, H - 30], radius=16, fill=RED); d.text((54, H - 63 - (bb[3] - bb[1]) / 2 - bb[1]), t, font=fp, fill=CREAM)
     out = ep / ('thumbnail_ep%02d.png' % cfg['ep'])
     bg.convert('RGB').save(out); print(out, Image.open(out).size)
@@ -856,22 +1082,40 @@ def credits_text(ep):
         if k not in groups: groups[k] = []; order.append(k)
         t = html.unescape(c['title'].replace('File:', '').rsplit('.', 1)[0])
         if t not in groups[k]: groups[k].append(t)
-    lines = ['Bildnachweise (alle Fotos: Wikimedia Commons):']
+    hdr = L('credits') + ':'
+    lines = [hdr]
     for a, l in order: lines.append('%s (%s): %s' % (a, l, '; '.join(groups[(a, l)])))
     cred = '\n'.join(lines)
+    compact = hdr + '\n' + '; '.join(f'{a} ({l})' for a, l in order)
     if len(cred) > 3200:
-        cred = 'Bildnachweise (alle Fotos: Wikimedia Commons):\n' + '; '.join(f'{a} ({l})' for a, l in order)
-    full = ['Bildnachweise (alle Fotos: Wikimedia Commons):'] + ['%s – %s – %s – %s' % (c['title'].replace('File:', ''), html.unescape(c.get('author') or 'unbekannt'), html.unescape(c.get('license') or ''), c['page']) for c in C]
-    return cred, '\n'.join(full)
+        cred = compact
+    full = [hdr] + ['%s – %s – %s – %s' % (c['title'].replace('File:', ''), html.unescape(c.get('author') or 'unbekannt'), html.unescape(c.get('license') or ''), c['page']) for c in C]
+    return cred, '\n'.join(full), compact
+
+def channel_disclaimer():
+    if is_car_channel():
+        return L('disclaimer')
+    if LANG == 'de':
+        return 'Hinweis: Historische Umsatz-, Filial- und Mitarbeiterzahlen beruhen auf öffentlich zugänglichen Quellen und können je nach Quelle leicht variieren.'
+    if LANG == 'en':
+        return 'Note: Historical revenue, store, and employee figures are based on publicly available sources and may vary slightly by source.'
+    return ''
 
 def stage_meta(ep, cfg):
     R = jload(ep / 'research.json'); M = jload(ep / 'metadata_text.json', {})
     ch, total = chapters(ep)
-    cred, full = credits_text(ep)
+    cred, full, compact = credits_text(ep)
     (ep / 'image_credits_for_description.txt').write_text(cred)
     (ep / 'image_credits_for_description_full_links.txt').write_text(full)
-    desc = M['intro'].strip() + '\n\n' + L('chapters') + ':\n' + '\n'.join(ch) + '\n\n' + M['outro'].strip() + \
-        '\n\n' + L('subscribe').format(channel=CHANNEL.get('name', '')) + '\n\n' + L('disclaimer') + '\n\n' + cred
+    disc = channel_disclaimer()
+    disc_block = ('\n\n' + disc) if disc else ''
+    base_desc = M['intro'].strip() + '\n\n' + L('chapters') + ':\n' + '\n'.join(ch) + '\n\n' + M['outro'].strip() + \
+        '\n\n' + L('subscribe').format(channel=CHANNEL.get('name', '')) + disc_block + '\n\n'
+    desc = base_desc + cred
+    if len(desc) >= 4950:
+        desc = base_desc + compact
+    if len(desc) >= 4950:
+        desc = desc[:4940].rsplit(';', 1)[0] + '…'
     tags = M['tags']; assert len(tags) == 20, len(tags)
     title = R['title']
     n = cfg['ep']
@@ -946,7 +1190,7 @@ def dry_run(ch, lang):
     def chk(name, cond, detail=''):
         nonlocal ok; ok &= bool(cond); print(('PASS ' if cond else 'FAIL ') + name + (' - ' + detail if detail else ''), flush=True)
     li = SUPPORTED_LANGUAGES[lang]
-    chk('channel config', ch.get('name') and ch.get('format'), f"{ch['id']} ({ch.get('name')}), format={ch.get('format')}")
+    chk('channel config', ch.get('name') and ch.get('format'), f"{ch['id']} ({ch.get('name')}), format={ch.get('format')}, item_kind={ch.get('item_kind', 'car')}")
     chk('language', lang in SUPPORTED_LANGUAGES and all(k in li['labels'] for k in ('chapters', 'rank', 'intro', 'conclusion')) and li.get('tts_rules'),
         f"{lang} = {li['name']} (YouTube defaultLanguage={li['yt_default_language']}, labels: {li['labels']['chapters']}/{li['labels']['rank']}/{li['labels']['conclusion']})")
     chk('channel languages', lang in ch.get('languages', [lang]), 'allowed: ' + ','.join(ch.get('languages', [])))
