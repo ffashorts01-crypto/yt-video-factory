@@ -2,8 +2,8 @@
   "name": "Business Doku (DE)",
   "handle": null,
   "youtube_channel_id": null,
-  "format": "business_case_study",
-  "niche": "Business documentaries & case studies: rise and fall of companies, founders, brands, strategies",
+  "format": "top10_business_doku",
+  "niche": "German & DACH business Top-10 documentaries: vanished German cult brands of the 80s & 90s, billion-euro German corporate collapses, retail giants that disappeared, and hidden German Mittelstand champions",
   "languages": [
     "de",
     "en",
@@ -31,5 +31,6 @@
     "voice_id": ""
   },
   "youtube_refresh_token_secret": "YT_REFRESH_TOKEN_BUSINESS_DE",
-  "template": true
+  "template": true,
+  "topic_prompt_rules": "STRICT RULES FOR THIS CHANNEL:\n1) Every single topic MUST be a Top-10 list (\"10 ...\") designed for a 10-item visual documentary where each item is a real company, brand, store chain, or iconic product with rich Wikimedia Commons photo coverage (stores, factories, products, historic logos, headquarters).\n2) Focus strongly on Germany / DACH (German, Austrian, Swiss) brands, retail chains, industrial legends, Mittelstand \"Hidden Champions\", and famous German corporate collapses or rivalries — e.g. Quelle, Schlecker, Praktiker, Neckermann, Grundig, Telefunken, Salamander, Karstadt, Hertie, Air Berlin, Borgward, Loewe, Würth, Heraeus, Stihl, Zeiss, Kärcher, Aldi vs. Lidl, German 80s/90s supermarket/tech/fashion brands.\n3) NEVER suggest single-company videos (no standalone Wirecard/Nokia/Kodak/Deutsche Bank/Blockbuster episodes) and NEVER recycle generic US/global clichés like Kodak, Nokia, Blockbuster, BlackBerry, Enron, or Yahoo.\n4) Titles must feel like high-CTR German YouTube documentaries: concrete numbers, nostalgic or dramatic hook, natural German phrasing (e.g. \"10 legendäre deutsche Marken der 80er & 90er, die plötzlich verschwanden\", \"10 deutsche Firmen-Pleiten, die Milliarden verbrannten\", \"10 geheime deutsche Weltmarktführer, die kaum jemand kennt\").\n5) In example_items, list 4-5 concrete German/DACH companies or brands that fit the episode."
 }
