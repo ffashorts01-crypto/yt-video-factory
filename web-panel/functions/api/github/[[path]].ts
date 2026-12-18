@@ -29,8 +29,12 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       const ch = url.searchParams.get("channel") || "";
       if (!/^[a-z0-9_-]{2,40}$/.test(ch)) return j({ error: "bad channel" }, 400);
       const f = await getFile("channels/suggested_" + ch + ".json");
-      if (f.status !== 200) return j([]);
-      return j(JSON.parse(f.text!));
+      const nc = { "cache-control": "no-store, max-age=0", "content-type": "application/json" };
+      if (f.status !== 200) return new Response(JSON.stringify({ generated_at: null, topics: [] }), { headers: nc });
+      let d: any = {}; try { d = JSON.parse(f.text!); } catch {}
+      const src = Array.isArray(d) ? d : d?.latest?.topics || d?.topics || d?.suggestions || [];
+      const topics = src.map((x: any) => typeof x === "string" ? { title: x, topic: x } : { title: x.title || x.topic || "", topic: x.topic || x.title || "", why: x.why || "", example_items: x.example_items || "" }).filter((x: any) => x.title);
+      return new Response(JSON.stringify({ generated_at: d?.latest?.generated_at || d?.generated_at || null, language: d?.latest?.language || d?.language || null, topics }), { headers: nc });
     }
     if (m === "GET" && path === "runs") { const r = await gh("/actions/runs?per_page=15"); return j(await r.json(), r.status); }
     const cm = path.match(/^runs\/(\d+)\/cancel$/);

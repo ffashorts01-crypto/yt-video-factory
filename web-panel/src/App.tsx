@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 type L = "uk" | "ru" | "en";
 const T: Record<string, [string, string, string]> = {
   connected: ["Підключено", "Подключено", "Connected"], offline: ["Немає зв'язку", "Нет связи", "Offline"],
   channels: ["Канали", "Каналы", "Channels"], addChannel: ["+ Додати канал", "+ Добавить канал", "+ Add channel"],
   episode: ["Випуск", "Выпуск", "Episode"], launch: ["Новий випуск", "Новый выпуск", "New episode"],
   topic: ["Тема випуску", "Тема выпуска", "Episode topic"], suggest: ["Підібрати теми", "Подобрать темы", "Suggest topics"],
-  suggesting: ["Підбираю… (1–3 хв)", "Подбираю… (1–3 мин)", "Suggesting… (1–3 min)"],
+  suggesting: ["Підбираємо теми в GitHub Actions (~1 хв)…", "Подбираем темы в GitHub Actions (~1 мин)…", "Suggesting topics in GitHub Actions (~1 min)…"],
   vlang: ["Мова відео", "Язык видео", "Video language"], epno: ["Випуск №", "Выпуск №", "Episode #"],
   pdate: ["Дата публікації", "Дата публикации", "Publish date"], ptime: ["Час публікації", "Время публикации", "Publish time"],
   upload: ["Автозавантаження на YouTube", "Автозагрузка на YouTube", "Auto-upload to YouTube"],
@@ -29,6 +29,7 @@ const api = async (p: string, init?: RequestInit) => { const r = await fetch("/a
 const inp = "w-full rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-red-500";
 const card = "rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5";
 
+type Sug = { title: string; topic: string; why?: string };
 export default function App() {
   const [lang, setLang] = useState<L>((localStorage.getItem("ui") as L) || "uk");
   const t = (k: string) => T[k]?.[["uk","ru","en"].indexOf(lang)] ?? k;
@@ -36,7 +37,7 @@ export default function App() {
   const [ch, setCh] = useState(""); const [runs, setRuns] = useState<any[]>([]); const [rels, setRels] = useState<any[]>([]);
   const [topic, setTopic] = useState(""); const [vl, setVl] = useState("de"); const [ep, setEp] = useState(""); const [pd, setPd] = useState(""); const [pt, setPt] = useState("17:00");
   const [up, setUp] = useState(false); const [dry, setDry] = useState(false); const [toast, setToast] = useState<{ m: string; e?: boolean } | null>(null);
-  const [sugg, setSugg] = useState<string[]>([]); const [sBusy, setSBusy] = useState(false); const [busy, setBusy] = useState(false); const [modal, setModal] = useState(false);
+  const [sugg, setSugg] = useState<Sug[]>([]); const [sGen, setSGen] = useState<string | null>(null); const [sBusy, setSBusy] = useState(false); const [busy, setBusy] = useState(false); const [modal, setModal] = useState(false);
   useEffect(() => { localStorage.setItem("ui", lang); }, [lang]);
   const say = (m: string, e = false) => { setToast({ m, e }); setTimeout(() => setToast(null), 5000); };
   const loadReg = useCallback(async () => { try { const d = await api("registry"); setReg(d.registry); setRepo(d.repo); setOk(true); setCh(c => c || d.registry.default_channel || Object.keys(d.registry.channels)[0]); } catch { setOk(false); } }, []);
@@ -47,11 +48,16 @@ export default function App() {
   useEffect(() => { if (!active) return; const id = setInterval(loadRuns, 15000); return () => clearInterval(id); }, [active]);
   const c = reg?.channels?.[ch];
   useEffect(() => { if (!c) return; setVl(c.language); setEp(String(c.next_episode ?? "")); setPd(c.next_publish_date || ""); setPt(c.publish_time || "17:00"); setSugg([]);
-    api("suggestions?channel=" + ch).then(d => setSugg(norm(d))).catch(() => {}); }, [ch, reg]);
-  const norm = (d: any): string[] => { const a = Array.isArray(d) ? d : d?.topics || d?.suggestions || []; return a.map((x: any) => typeof x === "string" ? x : x.title || x.topic || JSON.stringify(x)).slice(0, 20); };
+    loadSugg(); }, [ch, reg]);
+  const norm = (d: any): Sug[] => { const a = Array.isArray(d) ? d : d?.latest?.topics || d?.topics || d?.suggestions || []; return a.map((x: any) => typeof x === "string" ? { title: x, topic: x } : { title: x.title || x.topic || "", topic: x.topic || x.title || "", why: x.why || "" }).filter((x: Sug) => x.title).slice(0, 20); };
+  const gen = (d: any) => d?.latest?.generated_at || d?.generated_at || null;
+  const loadSugg = async () => { if (!ch) return null; try { const d = await api("suggestions?channel=" + ch + "&_=" + Date.now()); setSugg(norm(d)); setSGen(gen(d)); return d; } catch { return null; } };
+  const seenRuns = useRef<Set<number>>(new Set());
+  useEffect(() => { let fresh = false; for (const r of runs) { if (/suggest/i.test(r.name || "") && r.status === "completed" && !seenRuns.current.has(r.id)) { if (seenRuns.current.size) fresh = true; } }
+    const first = seenRuns.current.size === 0; runs.forEach(r => { if (r.status === "completed") seenRuns.current.add(r.id); }); if (first) seenRuns.current.add(-1); if (fresh) loadSugg(); }, [runs]);
 
   const suggest = async () => { setSBusy(true); try { await api("dispatch", { method: "POST", body: JSON.stringify({ workflow: "suggest-topics.yml", inputs: { channel: ch, language: vl } }) }); say(t("started")); setTimeout(loadRuns, 3000);
-      const before = JSON.stringify(sugg); for (let i = 0; i < 18; i++) { await new Promise(r => setTimeout(r, 10000)); const s = norm(await api("suggestions?channel=" + ch)); if (s.length && JSON.stringify(s) !== before) { setSugg(s); break; } }
+      const bg = sGen, bs = JSON.stringify(sugg); for (let i = 0; i < 15; i++) { await new Promise(r => setTimeout(r, 8000)); if (i % 2 === 1) loadRuns(); const d = await api("suggestions?channel=" + ch + "&_=" + Date.now()).catch(() => null); const s = norm(d); if (s.length && (gen(d) !== bg || JSON.stringify(s) !== bs)) { setSugg(s); setSGen(gen(d)); break; } }
     } catch (e: any) { say(t("err") + ": " + e.message, true); } setSBusy(false); loadRuns(); };
   const launch = async () => { if (!topic.trim()) return say(t("topic") + "?", true); setBusy(true);
     try { await api("dispatch", { method: "POST", body: JSON.stringify({ workflow: "build-episode.yml", inputs: { channel: ch, language: vl, topic, episode: ep || "auto", publish_date: pd || "auto", publish_time: pt, upload_to_youtube: up, dry_run: dry } }) }); say(t("started")); setTimeout(loadRuns, 3000); setTimeout(loadRuns, 8000); }
@@ -83,7 +89,9 @@ export default function App() {
           <h2 className="mb-4 text-lg font-semibold">{t("launch")} {c && <span className="text-zinc-400">· {c.name}</span>}</h2>
           <div className="flex flex-col gap-2 sm:flex-row"><input className={inp} placeholder={t("topic")} value={topic} onChange={e => setTopic(e.target.value)} />
             <button disabled={sBusy || !ch} onClick={suggest} className="whitespace-nowrap rounded-lg border border-zinc-700 px-4 py-2 text-sm hover:bg-zinc-800 disabled:opacity-50">{sBusy ? t("suggesting") : t("suggest")}</button></div>
-          {sugg.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{sugg.map(s => <button key={s} onClick={() => setTopic(s)} className={"rounded-full border px-3 py-1 text-xs " + (topic === s ? "border-red-500 bg-red-500/10" : "border-zinc-700 hover:bg-zinc-800")}>{s}</button>)}</div>}
+          {sBusy && <div className="mt-3 flex items-center gap-2 rounded-lg border border-sky-800 bg-sky-500/10 px-3 py-2 text-sm text-sky-300"><span className="h-3 w-3 animate-spin rounded-full border-2 border-sky-300 border-t-transparent" />{t("suggesting")}</div>}
+          {sugg.length > 0 && <div className="mt-3 grid gap-2 sm:grid-cols-2">{sugg.map((s, i) => <button key={i} title={s.why || s.title} onClick={() => setTopic(s.title || s.topic)} className={"rounded-xl border px-3 py-2 text-left " + (topic === (s.title || s.topic) ? "border-red-500 bg-red-500/10" : "border-zinc-700 hover:bg-zinc-800")}><div className="text-sm font-medium">{s.title}</div>{s.why && <div className="mt-0.5 line-clamp-2 text-xs text-zinc-400">{s.why}</div>}</button>)}</div>}
+          {sGen && sugg.length > 0 && <div className="mt-1 text-[11px] text-zinc-500">{new Date(sGen).toLocaleString(lang === "en" ? "en-GB" : lang, { timeZone: "Europe/Berlin" })}</div>}
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label>{lbl(t("vlang"))}<select className={inp} value={vl} onChange={e => setVl(e.target.value)}>{LANGS.map(([k, n]) => <option key={k} value={k}>{k} · {n}</option>)}</select></label>
             <label>{lbl(t("epno"))}<input className={inp} value={ep} onChange={e => setEp(e.target.value)} /></label>
