@@ -1,0 +1,76 @@
+{
+  "history": [
+    {
+      "generated_at": "2026-12-18T21:45:16Z",
+      "language": "de",
+      "topics": [
+        {
+          "title": "Der Aufstieg und Fall von Wirecard: Deutschlands größter Finanzskandal",
+          "topic": "Wirecard Skandal",
+          "why": "Die Geschichte von Wirecard bietet ein faszinierendes Beispiel für die Macht des Vertrauens und den Zusammenbruch eines Unternehmens durch Betrug.",
+          "example_items": "1. Gründung von Wirecard im Jahr 1999, 2. Expansion in den asiatischen Markt, 3. Börsengang und Einzug in den DAX, 4. Erste Anschuldigungen von Bilanzfälschungen, 5. Rücktritt des CEO Markus Braun, 6. Ermittlungen der Bundesanstalt für Finanzdienstleistungsaufsicht (BaFin), 7. Festnahme des CFO Jan Marsalek, 8. Zusammenbruch des Aktienkurses, 9. Insolvenz von Wirecard, 10. Auswirkungen auf die deutsche Wirtschaft und den Finanzsektor."
+        },
+        {
+          "title": "Quo Vadis, Nokia? Der Weg eines Telekommunikations-Riesen",
+          "topic": "Nokia Geschichte",
+          "why": "Nokias Geschichte ist eine lehrreiche Lektion darüber, wie sich ein Unternehmen anpassen muss, um im Wandel der Technologie zu überleben.",
+          "example_items": "1. Gründung von Nokia im Jahr 1865, 2. Einstieg in die Telekommunikation in den 1960er Jahren, 3. Einführung des ersten Mobiltelefons, 4. Dominanz im Smartphone-Markt, 5. Aufstieg von Apple und Android, 6. Verkauf des Handset-Geschäfts an Microsoft, 7. Fokus auf Netzwerkinfrastruktur, 8. Partnerschaft mit Microsoft, 9. Rückkehr ins Smartphone-Geschäft, 10. Zukunftsvisionen und Strategien von Nokia."
+        },
+        {
+          "title": "Das Schicksal von Kodak: Vom Fotopionier zum Opfer der Digitalisierung",
+          "topic": "Kodak Fall",
+          "why": "Kodaks Geschichte illustriert, wie schnell sich Märkte verändern können und warum es wichtig ist, sich an neue Technologien anzupassen.",
+          "example_items": "1. Gründung von Kodak im Jahr 1888, 2. Einführung der Brownie-Kamera, 3. Dominanz im analogen Fotomarkt, 4. Erste Anzeichen der Digitalisierung, 5. Ignoranz gegenüber dem digitalen Wandel, 6. Versuche, in den digitalen Markt einzutreten, 7. Verlust der Marktführerschaft, 8. Insolvenz und Umstrukturierung, 9. Neuausrichtung auf Druck- und Dokumentenlösungen, 10. Aktuelle Position und zukünftige Perspektiven von Kodak."
+        },
+        {
+          "title": "Deutsche Bank: Von der führenden Globalbank zur Krise",
+          "topic": "Deutsche Bank Krise",
+          "why": "Die Deutsche Bank hat eine lange Geschichte von Erfolg und Schwierigkeiten, die wichtige Lektionen für die globale Finanzwelt bieten.",
+          "example_items": "1. Gründung der Deutschen Bank im Jahr 1870, 2. Expansion in den internationalen Markt, 3. Akquisitionen und Fusionen, 4. Beteiligung am Subprime-Markt, 5. Beginn der Finanzkrise, 6. Milliardenverluste und Restrukturierungen, 7. Strafzahlungen und Sanktionen, 8. Rückzug aus bestimmten Geschäftsbereichen, 9. Neue Strategien und Managementwechsel, 10. Aktuelle Herausforderungen und Zukunftsaussichten."
+        },
+        {
+          "title": "Von Blockbuster zu Netflix: Der Wandel der Medienindustrie",
+          "topic": "Blockbuster Netflix",
+          "why": "Die Geschichte von Blockbuster und Netflix zeigt, wie sich das Konsumverhalten durch technologische Innovationen grundlegend ändern kann.",
+          "example_items": "1. Gründung von Blockbuster im Jahr 1985, 2. Expansion und Dominanz im Videomarkt, 3. Erste Anzeichen der Bedrohung durch Streaming-Dienste, 4. Gründung von Netflix im Jahr 1997, 5. Übergang von DVD-Verleih zu Streaming, 6. Insolvenz von Blockbuster, 7. Wachstum und Diversifizierung von Netflix, 8. Originalproduktionen und Content-Strategien, 9. Globale Expansion und Marktführerschaft, 10. Zukünftige Herausforderungen und Innovationen in der Medienindustrie."
+        }
+      ]
+    }
+  ],
+  "latest": {
+    "generated_at": "2026-12-18T21:45:16Z",
+    "language": "de",
+    "topics": [
+      {
+        "title": "Der Aufstieg und Fall von Wirecard: Deutschlands größter Finanzskandal",
+        "topic": "Wirecard Skandal",
+        "why": "Die Geschichte von Wirecard bietet ein faszinierendes Beispiel für die Macht des Vertrauens und den Zusammenbruch eines Unternehmens durch Betrug.",
+        "example_items": "1. Gründung von Wirecard im Jahr 1999, 2. Expansion in den asiatischen Markt, 3. Börsengang und Einzug in den DAX, 4. Erste Anschuldigungen von Bilanzfälschungen, 5. Rücktritt des CEO Markus Braun, 6. Ermittlungen der Bundesanstalt für Finanzdienstleistungsaufsicht (BaFin), 7. Festnahme des CFO Jan Marsalek, 8. Zusammenbruch des Aktienkurses, 9. Insolvenz von Wirecard, 10. Auswirkungen auf die deutsche Wirtschaft und den Finanzsektor."
+      },
+      {
+        "title": "Quo Vadis, Nokia? Der Weg eines Telekommunikations-Riesen",
+        "topic": "Nokia Geschichte",
+        "why": "Nokias Geschichte ist eine lehrreiche Lektion darüber, wie sich ein Unternehmen anpassen muss, um im Wandel der Technologie zu überleben.",
+        "example_items": "1. Gründung von Nokia im Jahr 1865, 2. Einstieg in die Telekommunikation in den 1960er Jahren, 3. Einführung des ersten Mobiltelefons, 4. Dominanz im Smartphone-Markt, 5. Aufstieg von Apple und Android, 6. Verkauf des Handset-Geschäfts an Microsoft, 7. Fokus auf Netzwerkinfrastruktur, 8. Partnerschaft mit Microsoft, 9. Rückkehr ins Smartphone-Geschäft, 10. Zukunftsvisionen und Strategien von Nokia."
+      },
+      {
+        "title": "Das Schicksal von Kodak: Vom Fotopionier zum Opfer der Digitalisierung",
+        "topic": "Kodak Fall",
+        "why": "Kodaks Geschichte illustriert, wie schnell sich Märkte verändern können und warum es wichtig ist, sich an neue Technologien anzupassen.",
+        "example_items": "1. Gründung von Kodak im Jahr 1888, 2. Einführung der Brownie-Kamera, 3. Dominanz im analogen Fotomarkt, 4. Erste Anzeichen der Digitalisierung, 5. Ignoranz gegenüber dem digitalen Wandel, 6. Versuche, in den digitalen Markt einzutreten, 7. Verlust der Marktführerschaft, 8. Insolvenz und Umstrukturierung, 9. Neuausrichtung auf Druck- und Dokumentenlösungen, 10. Aktuelle Position und zukünftige Perspektiven von Kodak."
+      },
+      {
+        "title": "Deutsche Bank: Von der führenden Globalbank zur Krise",
+        "topic": "Deutsche Bank Krise",
+        "why": "Die Deutsche Bank hat eine lange Geschichte von Erfolg und Schwierigkeiten, die wichtige Lektionen für die globale Finanzwelt bieten.",
+        "example_items": "1. Gründung der Deutschen Bank im Jahr 1870, 2. Expansion in den internationalen Markt, 3. Akquisitionen und Fusionen, 4. Beteiligung am Subprime-Markt, 5. Beginn der Finanzkrise, 6. Milliardenverluste und Restrukturierungen, 7. Strafzahlungen und Sanktionen, 8. Rückzug aus bestimmten Geschäftsbereichen, 9. Neue Strategien und Managementwechsel, 10. Aktuelle Herausforderungen und Zukunftsaussichten."
+      },
+      {
+        "title": "Von Blockbuster zu Netflix: Der Wandel der Medienindustrie",
+        "topic": "Blockbuster Netflix",
+        "why": "Die Geschichte von Blockbuster und Netflix zeigt, wie sich das Konsumverhalten durch technologische Innovationen grundlegend ändern kann.",
+        "example_items": "1. Gründung von Blockbuster im Jahr 1985, 2. Expansion und Dominanz im Videomarkt, 3. Erste Anzeichen der Bedrohung durch Streaming-Dienste, 4. Gründung von Netflix im Jahr 1997, 5. Übergang von DVD-Verleih zu Streaming, 6. Insolvenz von Blockbuster, 7. Wachstum und Diversifizierung von Netflix, 8. Originalproduktionen und Content-Strategien, 9. Globale Expansion und Marktführerschaft, 10. Zukünftige Herausforderungen und Innovationen in der Medienindustrie."
+      }
+    ]
+  }
+}
