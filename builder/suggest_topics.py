@@ -17,10 +17,14 @@ if not key: raise SystemExit('RADAR_QWEN_API_KEY not set')
 out = REPO / 'channels' / f'suggested_{a.channel}.json'
 old = json.loads(out.read_text()) if out.exists() else {'history': []}
 used = [e['title'] for e in rc['episodes']] + [t['title'] for h in old.get('history', []) for t in h.get('topics', [])]
-prompt = (f'YouTube channel "{ch["name"]}", niche: {ch["niche"]}, format: {ch["format"]} ({ch["items_per_episode"]} items per video, each needs >= {ch["min_photos_per_item"]} real Wikimedia Commons photos). '
-          (f'\n{ch["topic_prompt_rules"]}\n' if ch.get('topic_prompt_rules') else '') +
-          f'Suggest 5 NEW video topics in {li["name_en"]}, none repeating or overlapping these: {json.dumps(used, ensure_ascii=False)}. '
-          'Return JSON {"topics": [{"title": "...", "topic": "short topic for the builder --topic", "why": "one sentence", "example_items": ["..."]}]}')
+rules = f'\n{ch["topic_prompt_rules"]}\n' if ch.get('topic_prompt_rules') else ''
+prompt = (
+    f'YouTube channel "{ch["name"]}", niche: {ch["niche"]}, format: {ch["format"]} '
+    f'({ch["items_per_episode"]} items per video, each needs >= {ch["min_photos_per_item"]} real Wikimedia Commons photos). '
+    + rules +
+    f'Suggest 5 NEW video topics in {li["name_en"]}, none repeating or overlapping these: {json.dumps(used, ensure_ascii=False)}. '
+    'Return JSON {"topics": [{"title": "...", "topic": "short topic for the builder --topic", "why": "one sentence", "example_items": ["..."]}]}'
+)
 r = requests.post('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions', headers={'Authorization': 'Bearer ' + key},
                   json={'model': 'qwen-max', 'messages': [{'role': 'user', 'content': prompt}], 'response_format': {'type': 'json_object'}, 'temperature': 0.8}, timeout=300)
 r.raise_for_status()
