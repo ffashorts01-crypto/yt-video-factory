@@ -1,0 +1,17 @@
+{
+  "name": "ffa-auto-nostalgie",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {},
+  "dependencies": {
+    "@remotion/cli": "^4.0.549",
+    "@remotion/layout-utils": "^4.0.549",
+    "@remotion/renderer": "^4.0.549",
+    "d3-geo": "^3.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.549",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}

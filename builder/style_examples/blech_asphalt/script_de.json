@@ -1,0 +1,182 @@
+{
+ "lang": "de",
+ "segments": [
+  {
+   "id": "seg_00_intro",
+   "kind": "intro",
+   "text": [
+    "Hinten saßen die Kinder, im Kofferraum lagen Zelt, Luftmatratzen und die Kühltasche.",
+    "So begann früher fast jeder Sommerurlaub, und das Auto davor war fast immer ein Kombi.",
+    "Diese langen Dächer waren die Arbeitstiere der Familien, und heute sind viele davon von unseren Straßen verschwunden.",
+    "Wir zählen die zehn Kult-Kombis der {80er|Achtziger} und {90er|Neunziger} herunter, von Platz {10|zehn} bis Platz {1|eins}.",
+    "Mit echten Zahlen: Bauzeit, Laderaum, Stückzahlen, und was sie heute kosten.",
+    "Auf Platz {1|eins} steht ein Kombi, der als erster seiner Marke direkt ab Werk kam und zum Inbegriff von Zuverlässigkeit wurde.",
+    "Welcher das ist, verrate ich ganz am Ende."
+   ]
+  },
+  {
+   "id": "seg_01_platz10",
+   "kind": "car",
+   "text": [
+    "Platz {10:|zehn:} der Citroën {BX|Be-Iks} Break.",
+    "Der BX kam im Sommer {1982|neunzehnhundertzweiundachtzig} auf den Markt, die Kombiversion Break folgte im April {1985|neunzehnhundertfünfundachtzig}.",
+    "Gezeichnet hat den Break das französische Karosseriebüro Heuliez, gebaut wurde er wie die Limousine in Rennes in der Bretagne.",
+    "Typisch Citroën war die Hydropneumatik: Das Fahrwerk federte mit Gas und Flüssigkeit, und auf Knopfdruck ließ sich das Auto anheben oder absenken.",
+    "Beim Beladen war das Gold wert, denn das Heck sackte auch mit schwerem Gepäck nicht einfach durch.",
+    "Ab Herbst {1989|neunzehnhundertneunundachtzig} gab es den Break sogar mit permanentem Allradantrieb.",
+    "Während die Limousine Ende {1993|neunzehnhundertdreiundneunzig} auslief, wurde der Break noch bis November {1994|neunzehnhundertvierundneunzig} gebaut.",
+    "Insgesamt entstanden über {2,3|zwei Komma drei} Millionen BX aller Versionen.",
+    "Heute ist ein guter BX schon eine kleine Rarität und liegt bei etwa {5.500 bis 7.500 Euro.|fünfeinhalb- bis siebeneinhalbtausend Euro.}"
+   ]
+  },
+  {
+   "id": "seg_02_platz9",
+   "kind": "car",
+   "text": [
+    "Platz {9:|neun:} der Ford Scorpio Turnier.",
+    "Der Scorpio kam im Frühjahr {1985|neunzehnhundertfünfundachtzig} als Nachfolger des Granada und wurde {1986|neunzehnhundertsechsundachtzig} zum Auto des Jahres gewählt.",
+    "Er war der erste Großserien-Pkw in Europa, der serienmäßig ein Antiblockiersystem hatte.",
+    "Einen Kombi gab es aber lange nicht, denn anfangs bot Ford nur das Fließheck an, später die Stufenhecklimousine.",
+    "Erst im März {1992|neunzehnhundertzweiundneunzig} kam der Kombi, bei Ford traditionell Turnier genannt.",
+    "Dafür war er großzügig: viel Platz hinten, eine riesige Ladefläche und jede Menge Komfort für die Langstrecke.",
+    "Gerade als Reiselimousine mit Anhängerkupplung war der Turnier bei vielen Familien beliebt.",
+    "Die zweite Generation ab {1994|neunzehnhundertvierundneunzig} fiel mit ihrer ungewöhnlichen Front auf, doch der Kombi verkaufte sich ordentlich.",
+    "{1998|Neunzehnhundertachtundneunzig} endete die Produktion, und einen direkten Nachfolger gab es nicht.",
+    "Ein Scorpio in gutem Zustand kostet heute etwa {4.500 bis 6.500 Euro.|viereinhalb- bis sechseinhalbtausend Euro.}"
+   ]
+  },
+  {
+   "id": "seg_03_platz8",
+   "kind": "car",
+   "text": [
+    "Platz {8:|acht:} der Opel Rekord E Caravan.",
+    "Im August {1977|neunzehnhundertsiebenundsiebzig} löste der Rekord E den Rekord D ab, und den Kombi nannte Opel wie immer Caravan.",
+    "Den Caravan gab es sogar als Dreitürer und als Fünftürer, und in manchen Ländern auch als Lieferwagen ohne hintere Seitenfenster.",
+    "Technisch war er solide alte Schule: Reihenvierzylinder, Hinterradantrieb und hinten eine Starrachse.",
+    "Bis August {1982|neunzehnhundertzweiundachtzig} entstanden vom ersten Rekord E rund {167.000|hundertsiebenundsechzigtausend} Caravans.",
+    "Im Herbst {1982|neunzehnhundertzweiundachtzig} kam die überarbeitete Version, die heute Rekord E2 heißt, mit glatterer Front und weniger Chrom.",
+    "Im August {1986|neunzehnhundertsechsundachtzig} war Schluss, nach rund {1,4|eins Komma vier} Millionen Rekord E insgesamt.",
+    "Damit verschwand auch der Name Rekord, den Opel seit {1953|neunzehnhundertdreiundfünfzig} benutzt hatte.",
+    "Heute liegt ein guter Rekord E bei etwa {5.000 bis 7.000 Euro.|fünf- bis siebentausend Euro.}"
+   ]
+  },
+  {
+   "id": "seg_04_platz7",
+   "kind": "car",
+   "text": [
+    "Platz {7:|sieben:} der Peugeot {405|vierhundertfünf} Break.",
+    "Die Limousine kam im Herbst {1987|neunzehnhundertsiebenundachtzig}, der Kombi Break folgte im Mai {1988|neunzehnhundertachtundachtzig}.",
+    "Das Design trug die Handschrift von Pininfarina und wirkte damals sehr modern und elegant.",
+    "{1988|Neunzehnhundertachtundachtzig} wurde der {405|vierhundertfünf} zum Auto des Jahres gewählt, und zwar mit dem größten Punktevorsprung in der Geschichte dieser Wahl.",
+    "Besonders beliebt waren die Diesel, die als robust und sparsam galten.",
+    "Laufleistungen um die {300.000|dreihunderttausend} Kilometer waren beim Benziner keine Seltenheit, beim Diesel ging oft noch mehr.",
+    "Viele Breaks wurden deshalb später nach Osteuropa verkauft, und in Deutschland sind sie heute ziemlich selten.",
+    "Der Break blieb sogar länger im Programm als die Limousine, nämlich bis Herbst {1996|neunzehnhundertsechsundneunzig}.",
+    "Wer heute einen gepflegten {405|vierhundertfünf} Break findet, macht meist ein echtes Schnäppchen."
+   ]
+  },
+  {
+   "id": "seg_05_platz6",
+   "kind": "car",
+   "text": [
+    "Platz {6:|sechs:} der Ford Granada Turnier.",
+    "Im August {1977|neunzehnhundertsiebenundsiebzig} erschien der modernisierte Granada, dessen Design von Uwe Bahnsen stammte.",
+    "Der Turnier war sogar noch länger als die Limousine und galt bei seiner Einführung als größter Serienkombi Europas.",
+    "Ford warb damals mit dem Slogan: viel Auto fürs Geld.",
+    "Unter der Haube arbeiteten oft V6-Motoren, und auf Wunsch gab es reichlich Komfort für die ganze Familie.",
+    "Gerade große Familien schätzten den Granada, und auf dem Gebrauchtwagenmarkt war er viele Jahre ein beliebtes Auto.",
+    "Bis März {1985|neunzehnhundertfünfundachtzig} baute Ford rund {1,6|eins Komma sechs} Millionen Granada, Limousinen und Turniere zusammen.",
+    "Dann kam der Scorpio, und der große Turnier verschwand erst einmal für sieben Jahre.",
+    "Ein guter Granada Kombi liegt heute laut Preisguide bei etwa {12.000 Euro.|zwölftausend Euro.}"
+   ]
+  },
+  {
+   "id": "seg_06_platz5",
+   "kind": "car",
+   "text": [
+    "Platz {5:|fünf:} der VW Passat {B2|Be zwei} Variant.",
+    "Im Oktober {1980|neunzehnhundertachtzig} kam der Passat {B2|Be zwei}, und im Februar {1981|neunzehnhunderteinundachtzig} folgte der Variant.",
+    "Gerade in Deutschland war der Kombi die beliebteste Version, oft mit Dachreling für Ski oder Dachbox.",
+    "Im April {1984|neunzehnhundertvierundachtzig} kam der Variant Syncro mit Allradantrieb, der auf dem Quattro-System von Audi basierte.",
+    "Den Syncro gab es nur als Kombi, zunächst mit Fünfzylindermotoren und {115|hundertfünfzehn} oder {120 PS.|hundertzwanzig Pferdestärken.}",
+    "Im Januar {1985|neunzehnhundertfünfundachtzig} bekam der Passat ein Facelift mit größeren Stoßfängern und neuem Kühlergrill.",
+    "Im Frühjahr {1988|neunzehnhundertachtundachtzig} endete die Produktion in Deutschland.",
+    "In Emden und Brüssel entstanden über {3,3|drei Komma drei} Millionen Passat {B2|Be zwei}, weltweit waren es etwa {4,5|vier Komma fünf} Millionen.",
+    "Ein guter Passat {B2|Be zwei} kostet heute etwa {6.500 bis 8.500 Euro.|sechseinhalb- bis achteinhalbtausend Euro.}"
+   ]
+  },
+  {
+   "id": "seg_07_platz4",
+   "kind": "car",
+   "text": [
+    "Platz {4:|vier:} der Audi {100|hundert} Avant der dritten Generation, intern Typ {44.|vierundvierzig.}",
+    "Im August {1982|neunzehnhundertzweiundachtzig} kam der neue Audi {100|hundert} auf den Markt, mit einem Luftwiderstandsbeiwert von nur {0,30.|null Komma drei null.}",
+    "Damit galt er als das strömungsgünstigste Serienauto seiner Zeit und wurde als Aerodynamik-Weltmeister gefeiert.",
+    "Im August {1983|neunzehnhundertdreiundachtzig} folgte der Avant, diesmal als richtiger Kombi mit großer Heckklappe.",
+    "Alle Modelle gab es auf Wunsch auch mit dem permanenten Allradantrieb Quattro.",
+    "Im Februar {1990|neunzehnhundertneunzig} brachte Audi den ersten TDI, einen Turbodiesel mit Direkteinspritzung, auch im Avant.",
+    "Schon im August {1989|neunzehnhundertneunundachtzig} fuhr ein optimierter Audi {100|hundert} mit einer Tankfüllung über {4.800|viertausendachthundert} Kilometer durch Europa.",
+    "Für viele war der Avant der elegante Kombi für Architekten und Lehrer.",
+    "Ein guter Audi {100|hundert} dieser Generation liegt heute bei etwa {7.500 bis 10.500 Euro.|siebeneinhalb- bis zehneinhalbtausend Euro.}"
+   ]
+  },
+  {
+   "id": "seg_08_platz3",
+   "kind": "car",
+   "text": [
+    "Platz {3:|drei:} der Volvo {240|zweihundertvierzig} Kombi.",
+    "Im Sommer {1974|neunzehnhundertvierundsiebzig} löste der {240|zweihundertvierzig} den Volvo {140|hundertvierzig} ab, und gebaut wurde er bis zum Mai {1993|neunzehnhundertdreiundneunzig}.",
+    "Das sind fast {19|neunzehn} Jahre, und damit überdauerte er sogar den {740|siebenhundertvierzig}, der eigentlich sein Nachfolger werden sollte.",
+    "Kantig, hoch und mit riesigem Laderaum: In Deutschland war vor allem der Kombi beliebt.",
+    "Er galt als sicher, solide und praktisch unverwüstlich, und viele Familien fuhren ihn über Jahrzehnte.",
+    "Zum Modelljahr {1979|neunzehnhundertneunundsiebzig} gab es sogar einen Diesel mit sechs Zylindern, der ursprünglich von Volkswagen stammte.",
+    "Insgesamt entstanden rund {2,8|zwei Komma acht} Millionen Volvo {240.|zweihundertvierzig.}",
+    "Heute ist der Schwedenkombi ein echter Youngtimer-Liebling.",
+    "Ein guter {240|zweihundertvierzig} Kombi liegt bei etwa {13.500 Euro,|dreizehneinhalbtausend Euro,} ein Topfahrzeug bei knapp {20.000.|zwanzigtausend.}"
+   ]
+  },
+  {
+   "id": "seg_09_platz2",
+   "kind": "car",
+   "text": [
+    "Platz {2:|zwei:} der BMW {5er|Fünfer} Touring, Baureihe {E34.|E vierunddreißig.}",
+    "Anfang {1988|neunzehnhundertachtundachtzig} kam der {E34|E vierunddreißig} als Limousine, doch auf den Kombi mussten Fans noch über drei Jahre warten.",
+    "Erst im September {1991|neunzehnhunderteinundneunzig} stellte BMW den Touring vor, den ersten {5er|Fünfer} Kombi überhaupt.",
+    "Praktisch war die separat zu öffnende Heckscheibe, und auf Wunsch gab es ein großes Doppelschiebedach.",
+    "Ab Frühjahr {1992|neunzehnhundertzweiundneunzig} gab es sogar den M5 Touring, mit Sechszylinder und viel Leistung.",
+    "Davon wurden allerdings nur {891|achthunderteinundneunzig} Stück gebaut, heute sind sie extrem gesucht.",
+    "Während die Limousine Ende {1995|neunzehnhundertfünfundneunzig} auslief, wurde der Touring noch bis Juni {1996|neunzehnhundertsechsundneunzig} gebaut.",
+    "Insgesamt entstanden rund {1,33|eins Komma drei drei} Millionen {E34.|E vierunddreißig.}",
+    "Ein guter {E34|E vierunddreißig} Touring kostet heute etwa {10.500 bis 14.500 Euro.|zehneinhalb- bis vierzehneinhalbtausend Euro.}"
+   ]
+  },
+  {
+   "id": "seg_10_platz1",
+   "kind": "car",
+   "text": [
+    "Platz {1:|eins:} das Mercedes-Benz T-Modell der Baureihe {123.|hundertdreiundzwanzig.}",
+    "Das ist der Kombi aus dem Rätsel vom Anfang.",
+    "Vorher hatte Mercedes jahrzehntelang keine eigenen Kombis gebaut, sondern nur Umbauten von Karosseriefirmen angeboten.",
+    "Im April {1978|neunzehnhundertachtundsiebzig} begann im Werk Bremen die Serienproduktion des T-Modells, des ersten Kombis aus Mercedes-Werksfertigung seit den Sechzigern.",
+    "Das T stand übrigens für Transport und Touristik.",
+    "Serienmäßig hatte er eine Niveauregulierung an der Hinterachse, damit das Auto auch schwer beladen gerade blieb.",
+    "Besonders beliebt waren die Diesel wie der {240 TD|zweihundertvierzig TD} und der {300 TD|dreihundert TD}, die als nahezu unzerstörbar galten.",
+    "Sogar John Lennon fuhr ein weißes T-Modell, einen {300 TD|dreihundert TD} von {1979.|neunzehnhundertneunundsiebzig.}",
+    "Bis {1986|neunzehnhundertsechsundachtzig} entstanden knapp {200.000|zweihunderttausend} T-Modelle der Baureihe {123.|hundertdreiundzwanzig.}",
+    "Heute ist ein gutes T-Modell richtig wertvoll und kostet etwa {16.500 bis 22.500 Euro.|sechzehneinhalb- bis zweiundzwanzigeinhalbtausend Euro.}"
+   ]
+  },
+  {
+   "id": "seg_11_outro",
+   "kind": "outro",
+   "text": [
+    "Das waren zehn Kult-Kombis der Achtziger und Neunziger, die Generationen von Familien in den Urlaub gebracht haben.",
+    "Manche sind heute noch günstig zu finden, andere sind längst gesuchte Klassiker.",
+    "Welcher Kombi stand bei euch früher vor der Tür, und wohin ging die erste große Reise damit?",
+    "Schreibt es gern in die Kommentare.",
+    "Und wenn euch solche Geschichten gefallen, lasst ein Abo da, damit ihr die nächste Folge nicht verpasst.",
+    "Bis zum nächsten Mal, hier auf Blech und Asphalt."
+   ]
+  }
+ ]
+}

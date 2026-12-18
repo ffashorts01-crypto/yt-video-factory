@@ -1,0 +1,34 @@
+{
+  "name": "Blech & Asphalt",
+  "handle": "@BlechUndAsphalt",
+  "youtube_channel_id": "UC2MbnENiTZnNN9vmeWz3E_w",
+  "format": "top10_countdown",
+  "niche": "Auto-Nostalgie der 80er & 90er (Youngtimer, Kult-Autos)",
+  "languages": [
+    "de",
+    "en",
+    "ru",
+    "es",
+    "pt",
+    "uk",
+    "hi",
+    "fr",
+    "pl"
+  ],
+  "items_per_episode": 10,
+  "min_photos_per_item": 6,
+  "item_kind": "car",
+  "playlist": "Autos der 80er & 90er",
+  "youtube_category_id": "2",
+  "style_example": "blech_asphalt/script_de.json",
+  "resolution": "2560x1440",
+  "max_file_mb": 480,
+  "loudness_lufs": -14,
+  "tts": {
+    "provider": "lunean",
+    "model": "eleven_v3",
+    "template_name": "FFA DE Torben Doku v3",
+    "voice_id": "KydzL3M9Qp9DgRpYRFf4"
+  },
+  "youtube_refresh_token_secret": "YT_REFRESH_TOKEN_BLECH_ASPHALT"
+}

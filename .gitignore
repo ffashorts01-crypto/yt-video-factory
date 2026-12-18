@@ -1,0 +1,11 @@
+node_modules/
+.cache/
+out/
+build/
+__pycache__/
+*.pyc
+episodes/
+remotion/public/img/
+remotion/public/audio/
+*.mp4
+.env

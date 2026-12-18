@@ -1,0 +1,103 @@
+name: Build episode
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel: { description: "Channel id (channels/registry.json)", type: string, required: true, default: blech_asphalt }
+      language: { description: "auto | de | en | ru | es | pt | uk | hi | fr | pl", type: string, required: false, default: auto }
+      topic: { description: "Episode topic", type: string, required: true }
+      episode: { description: "Episode number or auto", type: string, required: true, default: auto }
+      publish_date: { description: "YYYY-MM-DD or auto", type: string, required: false, default: auto }
+      publish_time: { description: "HH:MM (channel timezone)", type: string, required: false, default: "17:00" }
+      upload_to_youtube: { description: "Upload as scheduled video", type: boolean, default: false }
+      dry_run: { description: "Only validate config/secrets/tools", type: boolean, default: false }
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ inputs.channel }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      RADAR_QWEN_API_KEY: ${{ secrets.RADAR_QWEN_API_KEY }}
+      LUNEAN_API_KEY: ${{ secrets.LUNEAN_API_KEY }}
+      RENDER_CONCURRENCY: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: builder/requirements.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: npm, cache-dependency-path: remotion/package-lock.json }
+      - name: FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto fonts-noto-cjk
+      - name: Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+      - name: Dependencies
+        run: |
+          pip install -r builder/requirements.txt
+          cd remotion && npm ci
+      - name: Resolve inputs
+        id: args
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          reg = json.load(open('channels/registry.json'))
+          ch = reg['channels']['${{ inputs.channel }}']
+          ep = '${{ inputs.episode }}'; ep = str(ch['next_episode']) if ep in ('', 'auto') else ep
+          d = '${{ inputs.publish_date }}'; d = (ch.get('next_publish_date') or '') if d in ('', 'auto') else d
+          l = '${{ inputs.language }}'; l = ch['language'] if l in ('', 'auto') else l
+          print(f'ep={ep}'); print(f'date={d}'); print(f'lang={l}')
+          PY
+      - name: Dry run
+        run: python3 builder/qwen_ep_builder.py --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" --dry-run
+      - name: Build episode
+        if: ${{ !inputs.dry_run }}
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          DATE_ARG=""; [ -n "${{ steps.args.outputs.date }}" ] && DATE_ARG="--publish-date ${{ steps.args.outputs.date }}"
+          python3 builder/qwen_ep_builder.py all --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" \
+            --ep "${{ steps.args.outputs.ep }}" --topic "${{ inputs.topic }}" --publish-time "${{ inputs.publish_time }}" $DATE_ARG
+          echo "EP_DIR=$(ls -d episodes/${{ inputs.channel }}/ep$(printf %02d ${{ steps.args.outputs.ep }})_* | head -1)" >> "$GITHUB_ENV"
+      - name: Upload artifacts
+        if: ${{ !inputs.dry_run && always() && env.EP_DIR != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.channel }}-ep${{ steps.args.outputs.ep }}-${{ steps.args.outputs.lang }}
+          retention-days: 14
+          path: |
+            ${{ env.EP_DIR }}/*.mp4
+            ${{ env.EP_DIR }}/thumbnail_ep*.png
+            ${{ env.EP_DIR }}/*.json
+            ${{ env.EP_DIR }}/*.txt
+            ${{ env.EP_DIR }}/work/qa/**
+      - name: GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG="${{ inputs.channel }}-ep${{ steps.args.outputs.ep }}-${{ steps.args.outputs.lang }}-${{ github.run_number }}"
+          gh release create "$TAG" --title "$TAG" --notes "${{ inputs.topic }}" "$EP_DIR"/*.mp4 "$EP_DIR"/thumbnail_ep*.png "$EP_DIR"/youtube_metadata.json "$EP_DIR"/description_yt.txt
+      - name: Upload to YouTube
+        if: ${{ !inputs.dry_run && inputs.upload_to_youtube }}
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_REFRESH_TOKEN_BLECH_ASPHALT: ${{ secrets.YT_REFRESH_TOKEN_BLECH_ASPHALT }}
+          YT_REFRESH_TOKEN_BUSINESS_DE: ${{ secrets.YT_REFRESH_TOKEN_BUSINESS_DE }}
+          YT_REFRESH_TOKEN_BUSINESS_EN: ${{ secrets.YT_REFRESH_TOKEN_BUSINESS_EN }}
+        run: python3 builder/youtube_upload.py --channel "${{ inputs.channel }}" --ep-dir "$EP_DIR"
+      - name: Update registry
+        if: ${{ !inputs.dry_run }}
+        run: |
+          python3 builder/registry_update.py --channel "${{ inputs.channel }}" --ep-dir "$EP_DIR"
+          git config user.name "yt-factory-bot"; git config user.email "actions@users.noreply.github.com"
+          git add channels/registry.json
+          git diff --cached --quiet || git commit -m "registry: ${{ inputs.channel }} ep${{ steps.args.outputs.ep }} (${{ steps.args.outputs.lang }})"
+          git pull --rebase && git push

@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "default_channel": "blech_asphalt",
+  "supported_languages": [
+    "de",
+    "en",
+    "ru",
+    "es",
+    "pt",
+    "uk",
+    "hi",
+    "fr",
+    "pl"
+  ],
+  "channels": {
+    "blech_asphalt": {
+      "config": "blech_asphalt.json",
+      "language": "de",
+      "publish_time": "17:00",
+      "timezone": "Europe/Berlin",
+      "cadence_days": 3,
+      "next_episode": 7,
+      "next_publish_date": "2027-01-04",
+      "last_scheduled_date": "2027-01-01",
+      "episodes": [
+        {
+          "ep": 1,
+          "slug": "ep01_10_deutsche_autos",
+          "title": "10 deutsche Autos der 80er & 90er, die jeder fuhr – heute fast verschwunden",
+          "url": "https://youtu.be/SCni28uF69g",
+          "publish_date": "2026-12-17",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "public",
+          "items": []
+        },
+        {
+          "ep": 2,
+          "slug": "ep02_10_kult_sportler",
+          "title": "10 Kult-Sportler der 80er & 90er, von denen jeder träumte – heute unbezahlbar",
+          "url": "https://youtu.be/rQzQQQ23MBw",
+          "publish_date": "2026-12-20",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "scheduled",
+          "items": [
+            "VW Scirocco II",
+            "Opel Calibra",
+            "Ford Capri III",
+            "Peugeot 205 GTI",
+            "VW Corrado",
+            "Opel Manta B",
+            "Porsche 944",
+            "BMW 6er E24",
+            "Mercedes 190 E 2.3-16",
+            "Audi quattro"
+          ]
+        },
+        {
+          "ep": 3,
+          "slug": "ep03_10_kult_kombis",
+          "title": "10 Kult-Kombis der 80er & 90er, die ganze Familien in den Urlaub brachten",
+          "url": "https://youtu.be/8YJmsO6zyqc",
+          "publish_date": "2026-12-23",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "scheduled",
+          "items": [
+            "Citroën BX Break",
+            "Ford Scorpio Turnier",
+            "Opel Rekord E Caravan",
+            "Peugeot 405 Break",
+            "Ford Granada Turnier",
+            "VW Passat B2 Variant",
+            "Audi 100 C3 Avant",
+            "Volvo 240 Kombi",
+            "BMW 5er E34 Touring",
+            "Mercedes-Benz S123 T-Modell"
+          ]
+        },
+        {
+          "ep": 4,
+          "slug": "ep04_10_kult_gelaendewagen",
+          "title": "10 Kult-Geländewagen der 80er & 90er, die jedes Gelände meisterten",
+          "url": "https://youtu.be/nmrt0ylm7O8",
+          "publish_date": "2026-12-26",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "scheduled",
+          "items": [
+            "Isuzu Trooper",
+            "Suzuki SJ / Samurai",
+            "Mitsubishi Pajero",
+            "Nissan Patrol Y60",
+            "Jeep Wrangler YJ",
+            "VW T3 Syncro",
+            "Range Rover Classic",
+            "Land Rover Defender",
+            "Toyota Land Cruiser J7",
+            "Mercedes-Benz G-Klasse W460"
+          ]
+        },
+        {
+          "ep": 5,
+          "slug": "ep05_10_kult_cabrios",
+          "title": "10 Kult-Cabrios der 80er & 90er, die jedes Herz eroberten",
+          "url": "https://youtu.be/OKxgPBLSe6Y",
+          "publish_date": "2026-12-29",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "scheduled",
+          "items": [
+            "Opel Astra G Cabrio",
+            "Audi Cabriolet (Typ 89)",
+            "VW Golf I Cabriolet",
+            "Saab 900 (I) Cabrio",
+            "Alfa Romeo Spider (Typ 115)",
+            "Peugeot 205 GTI Cabrio",
+            "Mercedes-Benz SL (R107)",
+            "BMW Z1",
+            "Porsche 911 (964) Cabrio",
+            "Mazda MX-5 (NA)"
+          ]
+        },
+        {
+          "ep": 6,
+          "slug": "ep06_10_kult_kleinwagen",
+          "title": "10 Kult-Kleinwagen der 80er & 90er, die die Straßen unsicher machten",
+          "url": "https://youtu.be/5WJQGYoAnSs",
+          "publish_date": "2027-01-01",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "scheduled",
+          "items": [
+            "Peugeot 205",
+            "Fiat Uno",
+            "Renault 5",
+            "VW Polo II",
+            "Opel Corsa A",
+            "Ford Fiesta Mark III",
+            "Citroën AX",
+            "Nissan Micra (K10)",
+            "Seat Ibiza I",
+            "Fiat Panda (141)"
+          ]
+        }
+      ]
+    },
+    "business_de": {
+      "config": "business_de.json",
+      "language": "de",
+      "publish_time": "17:00",
+      "timezone": "Europe/Berlin",
+      "cadence_days": 3,
+      "next_episode": 1,
+      "next_publish_date": null,
+      "last_scheduled_date": null,
+      "episodes": []
+    },
+    "business_en": {
+      "config": "business_en.json",
+      "language": "en",
+      "publish_time": "17:00",
+      "timezone": "Europe/Berlin",
+      "cadence_days": 3,
+      "next_episode": 1,
+      "next_publish_date": null,
+      "last_scheduled_date": null,
+      "episodes": []
+    }
+  }
+}

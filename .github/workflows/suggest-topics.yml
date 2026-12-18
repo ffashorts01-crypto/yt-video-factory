@@ -1,0 +1,29 @@
+name: Suggest topics
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel: { description: "Channel id", type: string, required: true, default: blech_asphalt }
+      language: { description: "auto | de | en | ru | es | pt | uk | hi | fr | pl", type: string, required: false, default: auto }
+
+permissions:
+  contents: write
+
+jobs:
+  suggest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install requests
+      - name: Generate 5 topics
+        env: { RADAR_QWEN_API_KEY: "${{ secrets.RADAR_QWEN_API_KEY }}" }
+        run: python3 builder/suggest_topics.py --channel "${{ inputs.channel }}" --language "${{ inputs.language }}"
+      - name: Commit
+        run: |
+          git config user.name "yt-factory-bot"; git config user.email "actions@users.noreply.github.com"
+          git add channels/suggested_${{ inputs.channel }}.json
+          git diff --cached --quiet || git commit -m "topics: ${{ inputs.channel }} (${{ inputs.language }})"
+          git pull --rebase && git push

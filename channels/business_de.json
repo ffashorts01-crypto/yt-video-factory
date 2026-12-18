@@ -1,0 +1,35 @@
+{
+  "name": "Business Doku (DE)",
+  "handle": null,
+  "youtube_channel_id": null,
+  "format": "business_case_study",
+  "niche": "Business documentaries & case studies: rise and fall of companies, founders, brands, strategies",
+  "languages": [
+    "de",
+    "en",
+    "ru",
+    "es",
+    "pt",
+    "uk",
+    "hi",
+    "fr",
+    "pl"
+  ],
+  "items_per_episode": 10,
+  "min_photos_per_item": 6,
+  "item_kind": "company_or_product",
+  "playlist": "Business-Fallstudien",
+  "youtube_category_id": "27",
+  "style_example": "blech_asphalt/script_de.json",
+  "resolution": "2560x1440",
+  "max_file_mb": 480,
+  "loudness_lufs": -14,
+  "tts": {
+    "provider": "lunean",
+    "model": "eleven_v3",
+    "template_name": "",
+    "voice_id": ""
+  },
+  "youtube_refresh_token_secret": "YT_REFRESH_TOKEN_BUSINESS_DE",
+  "template": true
+}
