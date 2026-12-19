@@ -581,12 +581,17 @@ def stage_research(ep, cfg):
         rep = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': rep_prompt}], model='qwen-max', temperature=0.4)
         cand = {}
         for w in res['wrong_topic']:
-            if str(w.get('rank', '')).isdigit() and w.get('replacement'):
-                cand.setdefault(int(w['rank']), []).append(w['replacement'])
+            r_ = w.get('replacement')
+            if str(w.get('rank', '')).isdigit() and r_:
+                cand.setdefault(int(w['rank']), []).extend(r_ if isinstance(r_, list) else [r_])
         for x in rep.get('replacements', []) if isinstance(rep, dict) else []:
             if isinstance(x, dict) and str(x.get('rank', '')).isdigit():
-                nms = x.get('names') or ([x['name']] if x.get('name') else [])
+                nms = x.get('names') or x.get('name') or []
+                if isinstance(nms, str):
+                    nms = [nms]
                 cand.setdefault(int(x['rank']), []).extend([n for n in nms if isinstance(n, str)])
+        for rk in list(cand):
+            cand[rk] = [n.strip() for n in cand[rk] if isinstance(n, str) and 3 <= len(n.strip()) <= 60 and len(n.split()) <= 6]
         used = {_norm_brand(n) for n in keep_names}
         rep_map = {}
         for rk in sorted(bad_ranks):
