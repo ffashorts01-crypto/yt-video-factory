@@ -472,6 +472,12 @@ def build_factcheck_prompt(res):
         + json.dumps(res['cars'], ensure_ascii=False)
     )
 
+def _norm_brand(n):
+    n = re.sub(r'\(.*?\)', '', str(n).lower())
+    n = re.sub(r'\b(ag|se|gmbh|kg|co|versandhaus|versandhandel|unternehmen|warenhaus)\b|&', ' ', n)
+    return re.sub(r'[^a-z0-9äöüß]', '', n)
+
+
 def stage_research(ep, cfg):
     out = ep / 'research.json'
     if out.exists(): print('research cached'); return
@@ -497,8 +503,15 @@ def stage_research(ep, cfg):
         rejected_names = set()
         for v_pass in range(4):
             failed = []
+            seen_norm = set()
             for c in sorted(cars, key=lambda x: -int(x['rank'])):
                 nm = c.get('name', '')
+                nk = _norm_brand(nm)
+                if nk in seen_norm:
+                    print(f"  live-check {c['rank']} {nm}: FAIL (duplicate)", flush=True)
+                    failed.append({'rank': int(c['rank']), 'name': nm, 'reason': 'Doppelung'})
+                    continue
+                seen_norm.add(nk)
                 if nm in verified_cache:
                     ok_ent, info_ent = verified_cache[nm]
                 else:
@@ -545,6 +558,7 @@ def stage_research(ep, cfg):
         p = re.sub(r'[^a-z]', '', str(c.get('prefix', '')).lower())[:2] or 'c%d' % i
         while p in prefs: p += 'x'
         prefs.add(p); c['prefix'] = p
+    heal_rejected = set()
     for attempt in range(5):
         chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_factcheck_prompt(res)}], model='qwen-max', temperature=0.2)
         res['corrections'] = chk.get('corrections', []) if isinstance(chk, dict) else chk
@@ -559,21 +573,33 @@ def stage_research(ep, cfg):
             f'Diese Einträge haben den Fakten-/Themen-Check NICHT bestanden und müssen ersetzt werden:\n'
             f'{json.dumps(res["wrong_topic"], ensure_ascii=False)}\n'
             f'Bereits belegte Einträge (NICHT wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
-            'Liefere für JEDEN fehlerhaften rank einen 100% passenden, sehr bekannten Ersatz mit starker Wikimedia-Commons-Fotoabdeckung.\n'
-            'JSON: {"replacements": [{"rank": 6, "name": "..."}]}'
+            f'Bereits abgelehnte Marken (NICHT wieder vorschlagen): {json.dumps(sorted(heal_rejected), ensure_ascii=False)}\n'
+            'Liefere für JEDEN fehlerhaften rank 4 alternative, 100% passende, SEHR bekannte Ersatz-Marken mit eigenem '
+            'de.wikipedia-Unternehmensartikel und starker Wikimedia-Commons-Fotoabdeckung (beste zuerst).\n'
+            'JSON: {"replacements": [{"rank": 6, "names": ["...", "...", "...", "..."]}]}'
         )
-        rep = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': rep_prompt}], model='qwen-max', temperature=0.3)
-        rep_map = {int(x['rank']): x['name'] for x in rep.get('replacements', []) if isinstance(x, dict) and str(x.get('rank', '')).isdigit() and x.get('name')}
+        rep = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': rep_prompt}], model='qwen-max', temperature=0.4)
+        cand = {}
         for w in res['wrong_topic']:
-            rk = int(w['rank']) if str(w.get('rank', '')).isdigit() else None
-            if rk and rk not in rep_map and w.get('replacement'):
-                rep_map[rk] = w['replacement']
-        if not is_car_channel() and rep_map:
-            for rk, rname in list(rep_map.items()):
-                ok_ent, info_ent, _ = verify_entity_live(rname, lang=LANG, min_commons_hits=15)
-                print(f'  auto-heal live-check {rk} {rname}: {"OK" if ok_ent else "FAIL"} ({info_ent})', flush=True)
-                if not ok_ent:
-                    rep_map.pop(rk, None)
+            if str(w.get('rank', '')).isdigit() and w.get('replacement'):
+                cand.setdefault(int(w['rank']), []).append(w['replacement'])
+        for x in rep.get('replacements', []) if isinstance(rep, dict) else []:
+            if isinstance(x, dict) and str(x.get('rank', '')).isdigit():
+                nms = x.get('names') or ([x['name']] if x.get('name') else [])
+                cand.setdefault(int(x['rank']), []).extend([n for n in nms if isinstance(n, str)])
+        used = {_norm_brand(n) for n in keep_names}
+        rep_map = {}
+        for rk in sorted(bad_ranks):
+            for rname in cand.get(rk, []):
+                nk = _norm_brand(rname)
+                if nk in used or rname in heal_rejected:
+                    continue
+                if not is_car_channel():
+                    ok_ent, info_ent, _ = verify_entity_live(rname, lang=LANG, min_commons_hits=15)
+                    print(f'  auto-heal live-check {rk} {rname}: {"OK" if ok_ent else "FAIL"} ({info_ent})', flush=True)
+                    if not ok_ent:
+                        heal_rejected.add(rname); continue
+                rep_map[rk] = rname; used.add(nk); break
         new_cars = []
         for c in res['cars']:
             rk = int(c['rank'])
