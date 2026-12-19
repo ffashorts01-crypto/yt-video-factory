@@ -501,7 +501,7 @@ def stage_research(ep, cfg):
         # Real live Wikipedia + Wikimedia Commons photo availability check (>=15 real landscape photos) before research/script
         verified_cache = {}
         rejected_names = set()
-        for v_pass in range(4):
+        for v_pass in range(6):
             failed = []
             seen_norm = set()
             for c in sorted(cars, key=lambda x: -int(x['rank'])):
@@ -521,23 +521,52 @@ def stage_research(ep, cfg):
                 if not ok_ent:
                     rejected_names.add(nm)
                     failed.append({'rank': int(c['rank']), 'name': nm, 'reason': info_ent})
-            if not failed or v_pass == 3:
+            if not failed or v_pass == 5:
                 if failed:
                     print('  live-check warning: remaining unverified:', failed, flush=True)
                 break
-            bad_rks = {f['rank'] for f in failed}
-            keep_names = [c['name'] for c in cars if int(c['rank']) not in bad_rks]
+            bad_rks = [f['rank'] for f in failed]
+            bad_set = set(bad_rks)
+            keep_names = [c['name'] for c in cars if int(c['rank']) not in bad_set]
+            used_norm = {_norm_brand(n) for n in keep_names}
+            need_cnt = max(10, len(bad_rks) * 5)
             rep_live = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
                 f'Thema: "{lst.get("title")}" ({cfg.get("topic") or lst.get("topic")}).\n'
-                f'Diese Einträge haben die Live-Prüfung auf Wikipedia & Wikimedia Commons NICHT bestanden (zu wenig echte Fotos auf Wikimedia Commons oder kein Unternehmensartikel):\n'
-                f'{json.dumps(failed, ensure_ascii=False)}\n'
-                f'Bereits bestätigte Einträge (NICHT wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
+                f'Wir brauchen {len(bad_rks)} neue, 100% zum Thema und zur genannten Dekade/Ära passende Ersatz-Marken.\n'
+                f'Bereits bestätigte Einträge (STRENG VERBOTEN zu wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
                 f'Bereits abgelehnte Marken (NICHT wieder vorschlagen): {json.dumps(sorted(rejected_names), ensure_ascii=False)}\n'
-                'Ersetze JEDEN fehlgeschlagenen rank durch eine SEHR bekannte, historisch echte Marke/Firma passend zum Thema '
-                'mit eigenem Wikipedia-Unternehmensartikel und SEHR VIELEN Fotos auf Wikimedia Commons (Filialen, Produkte, Gebäude, Werbung).\n'
-                'Gib NUR JSON zurück: {"replacements": [{"rank": 9, "name": "..."}]}'
-            )}], model='qwen-max', temperature=0.3)
-            rmap = {int(x['rank']): x['name'] for x in rep_live.get('replacements', []) if isinstance(x, dict) and str(x.get('rank', '')).isdigit() and x.get('name')}
+                f'Gib eine flache Liste mit {need_cnt} SEHR bekannten, historisch echten Marken/Firmen zurück, die exakt zum Thema passen, '
+                'einen eigenen Wikipedia-Unternehmensartikel haben und SEHR VIELE echte Fotos auf Wikimedia Commons besitzen (Filialen, Produkte, Gebäude, Werbung).\n'
+                'Gib NUR JSON zurück: {"candidates": ["Marke 1", "Marke 2", ...]}'
+            )}], model='qwen-max', temperature=0.4)
+            cands = rep_live.get('candidates') if isinstance(rep_live, dict) else []
+            if not isinstance(cands, list):
+                cands = []
+            for x in (rep_live.get('replacements') or []) if isinstance(rep_live, dict) else []:
+                if isinstance(x, dict):
+                    nms = x.get('names') or x.get('name') or []
+                    cands.extend(nms if isinstance(nms, list) else [nms])
+                elif isinstance(x, str):
+                    cands.append(x)
+            rmap = {}
+            cand_iter = [n.strip() for n in cands if isinstance(n, str) and 2 <= len(n.strip()) <= 60]
+            for rk in bad_rks:
+                for cand_nm in cand_iter:
+                    ck = _norm_brand(cand_nm)
+                    if not ck or ck in used_norm or cand_nm in rejected_names:
+                        continue
+                    if cand_nm in verified_cache:
+                        ok_c, info_c = verified_cache[cand_nm]
+                    else:
+                        ok_c, info_c, _ = verify_entity_live(cand_nm, lang=LANG, min_commons_hits=15)
+                        verified_cache[cand_nm] = (ok_c, info_c)
+                    print(f"  live-cand {rk} {cand_nm}: {'OK' if ok_c else 'FAIL'} ({info_c})", flush=True)
+                    if ok_c:
+                        rmap[rk] = cand_nm
+                        used_norm.add(ck)
+                        break
+                    else:
+                        rejected_names.add(cand_nm)
             for c in cars:
                 rk = int(c['rank'])
                 if rk in rmap:
@@ -558,47 +587,50 @@ def stage_research(ep, cfg):
         p = re.sub(r'[^a-z]', '', str(c.get('prefix', '')).lower())[:2] or 'c%d' % i
         while p in prefs: p += 'x'
         prefs.add(p); c['prefix'] = p
-    heal_rejected = set()
-    for attempt in range(8):
+    heal_rejected = set(rejected_names) if not is_car_channel() else set()
+    for attempt in range(6):
         chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_factcheck_prompt(res)}], model='qwen-max', temperature=0.2)
         res['corrections'] = chk.get('corrections', []) if isinstance(chk, dict) else chk
         res['wrong_topic'] = chk.get('wrong_topic', []) if isinstance(chk, dict) else []
-        if not res['wrong_topic'] or attempt == 7:
+        if not res['wrong_topic'] or attempt == 5:
             break
         print(f'  research auto-heal pass {attempt+1}: replacing {len(res["wrong_topic"])} flagged item(s)', flush=True)
         bad_ranks = {int(w['rank']) for w in res['wrong_topic'] if str(w.get('rank', '')).isdigit()}
+        for w in res['wrong_topic']:
+            if isinstance(w.get('name'), str):
+                heal_rejected.add(w['name'])
         keep_names = [c['name'] for c in res['cars'] if int(c['rank']) not in bad_ranks]
+        used = {_norm_brand(n) for c in res['cars'] if int(c['rank']) not in bad_ranks for n in (c.get('name', ''), c.get('short_name', '')) if n}
+        need_cands = max(12, len(bad_ranks) * 6)
         rep_prompt = (
             f'Folge {cfg["ep"]}: "{res.get("title")}". Thema: {cfg.get("topic") or res.get("topic")}.\n'
             f'Diese Einträge haben den Fakten-/Themen-Check NICHT bestanden und müssen ersetzt werden:\n'
             f'{json.dumps(res["wrong_topic"], ensure_ascii=False)}\n'
-            f'Bereits belegte Einträge (NICHT wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
+            f'Bereits belegte Einträge (STRENG VERBOTEN zu wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
             f'Bereits abgelehnte Marken (NICHT wieder vorschlagen): {json.dumps(sorted(heal_rejected), ensure_ascii=False)}\n'
-            'Liefere für JEDEN fehlerhaften rank 6 alternative, 100% zur genannten Ära/Dekade passende, SEHR bekannte '
-            'Ersatz-Marken (bei 80er/90er zwingend schon in den 1980ern/1990ern groß gewesen; KEINE 2000er-Startups und '
-            'KEINE Nischen-/Fantasienamen) mit eigenem de.wikipedia-Unternehmensartikel und vielen Fotos auf Wikimedia Commons.\n'
-            'JSON: {"replacements": [{"rank": 6, "names": ["...", "...", "...", "...", "...", "..."]}]}'
+            f'Liefere eine flache JSON-Liste mit {need_cands} alternativen, 100% zum Thema und zur genannten Ära/Dekade passenden, '
+            'SEHR bekannten Ersatz-Marken (bei 80er/90er zwingend schon in den 1980ern/1990ern groß gewesen und später wirklich '
+            'verschwunden/insolvent/eingestellt; KEINE noch normal aktiven Großkonzerne wie Opel, KEINE 2000er-Startups, KEINE Nischennamen) '
+            'mit eigenem Wikipedia-Unternehmensartikel und vielen Fotos auf Wikimedia Commons.\n'
+            'Antworte NUR mit JSON: {"candidates": ["Marke 1", "Marke 2", "Marke 3", ...]}'
         )
-        rep = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': rep_prompt}], model='qwen-max', temperature=0.4)
-        cand = {}
-        for w in res['wrong_topic']:
-            r_ = w.get('replacement')
-            if str(w.get('rank', '')).isdigit() and r_:
-                cand.setdefault(int(w['rank']), []).extend(r_ if isinstance(r_, list) else [r_])
-        for x in rep.get('replacements', []) if isinstance(rep, dict) else []:
-            if isinstance(x, dict) and str(x.get('rank', '')).isdigit():
-                nms = x.get('names') or x.get('name') or []
-                if isinstance(nms, str):
-                    nms = [nms]
-                cand.setdefault(int(x['rank']), []).extend([n for n in nms if isinstance(n, str)])
-        for rk in list(cand):
-            cand[rk] = [n.strip() for n in cand[rk] if isinstance(n, str) and 3 <= len(n.strip()) <= 60 and len(n.split()) <= 6]
-        used = {_norm_brand(n) for n in keep_names}
+        rep = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': rep_prompt}], model='qwen-max', temperature=0.45)
+        flat_cands = []
+        if isinstance(rep, dict):
+            if isinstance(rep.get('candidates'), list):
+                flat_cands.extend([x for x in rep['candidates'] if isinstance(x, str)])
+            for x in rep.get('replacements', []) if isinstance(rep.get('replacements'), list) else []:
+                if isinstance(x, dict):
+                    nms = x.get('names') or x.get('name') or []
+                    flat_cands.extend(nms if isinstance(nms, list) else [nms])
+                elif isinstance(x, str):
+                    flat_cands.append(x)
+        flat_cands = [n.strip() for n in flat_cands if isinstance(n, str) and 2 <= len(n.strip()) <= 60 and len(n.split()) <= 6]
         rep_map = {}
         for rk in sorted(bad_ranks):
-            for rname in cand.get(rk, []):
+            for rname in flat_cands:
                 nk = _norm_brand(rname)
-                if nk in used or rname in heal_rejected:
+                if not nk or nk in used or rname in heal_rejected:
                     continue
                 if not is_car_channel():
                     ok_ent, info_ent, _ = verify_entity_live(rname, lang=LANG, min_commons_hits=15)
