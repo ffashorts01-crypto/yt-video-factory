@@ -743,6 +743,50 @@ def stage_images(ep, cfg, per_car=9):
                 scored.append(c)
                 if ok:
                     ok_count += 1
+        if not is_car_channel() and ok_count < min_photos():
+            # Rescue pass 1: accept images that show the correct subject but were only rejected for framing/usability
+            for c in scored:
+                v = c.get('vl') or {}
+                if not c['ok'] and v.get('correct_subject') and not v.get('watermark'):
+                    c['ok'] = True; ok_count += 1
+                    c['score'] = float(v.get('quality', 0) or 0) * 8 + min(c.get('sharp', 0), 3000) / 300
+            print(pre, 'rescue relaxed-accept ->', ok_count, flush=True)
+        if not is_car_channel() and ok_count < min_photos():
+            # Rescue pass 2: broader Commons search (products, catalogue, logo, ads) with relaxed size filters, then VL-check only new files
+            core = core_brand_name(car['name'])
+            seen = {c['title'] for c in scored}
+            extra_q = list(dict.fromkeys([core, f'{core} logo', f'{core} Werbung', f'{core} Katalog', f'{core} Gerät',
+                                          f'{core} Waschmaschine', f'{core} Kaufhaus', f'{core} Versand', f'{core} history',
+                                          f'{core} advertisement', f'{core} building', f'{core} sign'] + list(car.get('commons_queries', []))))
+            loose_rx = re.compile(re.escape(core), re.I) if len(core) >= 3 else None
+            commons_search(F, pre, loose_rx, None, extra_q, min_w=640, ar_min=1.0, ar_max=2.6)
+            jdump(Ff, F)
+            new_c = [c for c in F if c['car'] == pre and c['title'] not in seen][:48]
+            print(pre, 'rescue broadened new candidates', len(new_c), flush=True)
+            for start in range(0, len(new_c), 8):
+                if ok_count >= target_ok: break
+                part = []
+                for c in new_c[start:start + 8]:
+                    tp = C / 'th' / (hashlib.sha1(c['title'].encode()).hexdigest()[:12] + '.jpg')
+                    if not tp.exists():
+                        if not dl(c['thumb'], tp, retries=4): continue
+                        time.sleep(0.25)
+                    try:
+                        im = Image.open(tp).convert('RGB'); im.thumbnail((512, 512)); im.save(tp, quality=85)
+                        sharp = ImageStat.Stat(im.convert('L').filter(ImageFilter.FIND_EDGES)).var[0]
+                    except Exception:
+                        tp.unlink(missing_ok=True); continue
+                    part.append((c, tp, sharp))
+                if not part: continue
+                res = vl_check(car, [(i, b[1]) for i, b in enumerate(part)])
+                for i, (c0, tp, sharp) in enumerate(part):
+                    v = res.get(i, {})
+                    ok = bool(v.get('correct_subject') and not v.get('watermark'))
+                    c = dict(c0); c.update(vl=v, sharp=round(sharp, 1), thumb_path=str(tp), ok=ok)
+                    c['score'] = (float(v.get('quality', 0) or 0) * 8 + min(sharp, 3000) / 300) if ok else -1
+                    scored.append(c)
+                    if ok: ok_count += 1
+            print(pre, 'rescue broadened ok ->', ok_count, flush=True)
         scored.sort(key=lambda c: -c['score'])
         jdump(C / f'scored_{pre}.json', scored)
         picks[pre] = [c for c in scored if c['ok']][:24]
