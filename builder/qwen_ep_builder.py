@@ -177,9 +177,27 @@ BIZ_WIKI_RE = re.compile(
 NON_BIZ_WIKI_RE = re.compile(
     r'(steht für:|begriffsklärung|gemeinde\s+im|ist eine?\s+(?:[\w-]+\s+)?gemeinde|'
     r'ist ein name folgender orte|adelsgeschlecht|alltagssprachlicher begriff|may refer to:|'
-    r'municipality in|disambiguation)',
+    r'municipality in|disambiguation|\(\*\s*\d{1,2}\.|\bborn\s+(?:\d{1,2}\s+)?[A-Z][a-z]+\s+\d{4}|'
+    r'ist ein(?:e)?\s+(?:deutsch|amerikan|alban|österreich|schweiz|brit|französ)[\w-]*\s+'
+    r'(?:unternehmer|manager|politiker|schauspieler|musiker|sportler|ingenieur|autor|journalist)|'
+    r'is an?\s+(?:[\w-]+\s+){0,2}(?:engineer|executive|entrepreneur|politician|actor|actress|singer|musician|author|businessperson|businessman|businesswoman))',
     re.I,
 )
+TITLE_BIZ_SUFFIX_RE = re.compile(
+    r'^(ag|gmbh|se|kg|ohg|kgaa|group|gruppe|holdings?|holding|versand|versandhaus|reisen|markt|konzern|'
+    r'corporation|company|co\.?|inc\.?|ltd\.?|industries|electronics|elektronik|bank|airlines?|airways|'
+    r'deutschland|germany|international|europe|werke|hausgeräte|warenhaus|kaufhaus|baumarkt|drogeriemarkt)$',
+    re.I,
+)
+
+OKL = re.compile(r'^(CC BY(-SA)? [1-4]\.0.*|CC0|Public domain|PDM.*)$', re.I)
+WIKI_ICON_RE = re.compile(
+    r'(commons-logo|wikisource|wikiquote|wikinews|wiktionary|symbol_|flag_of_|map_|locate_|'
+    r'ambox_|question_book|edit-clear|nuvola_|crystal_clear|red_pog|blue_pog|disambig|p_vip|'
+    r'stub_|icon_|badge_|increase|decrease|steady|pictogram|logo_only)',
+    re.I,
+)
+BAD_EXT_RE = re.compile(r'\.(svg|pdf|djvu|ogg|ogv|oga|webm|gif|tif|tiff|webp|mp3|wav|mid|xcf)$', re.I)
 
 def _wiki_check_lang(name, core, wiki_lang):
     base = f'https://{wiki_lang}.wikipedia.org/w/api.php'
@@ -193,42 +211,133 @@ def _wiki_check_lang(name, core, wiki_lang):
             if NON_BIZ_WIKI_RE.search(title):
                 continue
             base_title = re.sub(r'\s*\([^)]*\)$', '', title).strip().lower()
-            if not (base_title == core_low or base_title == name_low or base_title.startswith(core_low + ' ') or base_title.startswith(core_low + '-')):
+            tail = base_title[len(core_low):].strip() if base_title.startswith(core_low + ' ') else ''
+            if not (base_title == core_low or base_title == name_low or (tail and TITLE_BIZ_SUFFIX_RE.match(tail))):
                 continue
             snip = clean(h.get('snippet', ''))
             if NON_BIZ_WIKI_RE.search(snip):
                 continue
             ex_js = api_get(dict(action='query', format='json', titles=title, prop='extracts', exintro=1, explaintext=1, exchars=500, redirects=1), base=base, retries=3)
-            for p in (ex_js.get('query') or {}).get('pages', {}).values():
-                ext = p.get('extract', '') or ''
+            for p_obj in (ex_js.get('query') or {}).get('pages', {}).values():
+                ext = p_obj.get('extract', '') or ''
                 if ext and not NON_BIZ_WIKI_RE.search(ext[:250]) and BIZ_WIKI_RE.search(ext[:450]):
-                    return True, f'{wiki_lang}.wp:{title}'
+                    return True, f'{wiki_lang}.wp:{title}', title
         time.sleep(0.15)
-    return False, f'no business article on {wiki_lang}.wikipedia'
+    return False, f'no business article on {wiki_lang}.wikipedia', None
 
-def verify_entity_live(name, lang='de', min_commons_hits=8):
+def wiki_article_file_titles(title, wiki_lang):
+    base = f'https://{wiki_lang}.wikipedia.org/w/api.php'
+    js = api_get(dict(action='query', format='json', titles=title, prop='images', imlimit=50, redirects=1), base=base, retries=4)
+    files = []
+    for p_obj in (js.get('query') or {}).get('pages', {}).values():
+        for im in p_obj.get('images', []) or []:
+            t = im.get('title', '')
+            if not t: continue
+            t_norm = re.sub(r'^(Datei|Archivo|Fichier|File):', 'File:', t, flags=re.I)
+            if not t_norm.startswith('File:'): continue
+            if BAD_EXT_RE.search(t_norm) or WIKI_ICON_RE.search(t_norm): continue
+            files.append(t_norm)
+    return list(dict.fromkeys(files))
+
+def commons_discover_categories(core, max_cats=6):
+    if not core or len(core) < 3:
+        return []
+    core_low = core.lower()
+    found = []
+    for pref in list(dict.fromkeys([core, core[0].upper() + core[1:]])):
+        js = api_get(dict(action='query', format='json', list='allcategories', acprefix=pref, aclimit=15), retries=4)
+        for c in (js.get('query') or {}).get('allcategories', []):
+            cname = c.get('*', '') or c.get('category', '')
+            if not cname: continue
+            cl = cname.lower()
+            if cl == core_low or cl.startswith(core_low + ' ') or cl.startswith(core_low + '-') or cl.startswith(core_low + '('):
+                found.append(cname)
+    # Exact match first
+    found = list(dict.fromkeys(found))
+    found.sort(key=lambda x: (0 if x.lower() == core_low else 1, len(x)))
+    return found[:max_cats]
+
+def _count_real_photo_pages(pages, seen, min_w=800, ar_min=1.05, ar_max=2.4):
+    n = 0
+    for p_obj in pages:
+        t = p_obj.get('title', '')
+        if not t or t in seen or BAD_EXT_RE.search(t) or WIKI_ICON_RE.search(t):
+            continue
+        ii = (p_obj.get('imageinfo') or [None])[0]
+        if not ii: continue
+        mime = ii.get('mime', '').lower()
+        if 'jpeg' not in mime and 'png' not in mime: continue
+        w, h = int(ii.get('width') or 0), int(ii.get('height') or 0)
+        if w < min_w or h < 350: continue
+        ar = w / max(1, h)
+        if not (ar_min <= ar <= ar_max): continue
+        em = ii.get('extmetadata', {}); lic = em.get('LicenseShortName', {}).get('value', '').strip()
+        if not OKL.match(lic): continue
+        seen.add(t); n += 1
+    return n
+
+def probe_real_photos(name, core, wiki_titles, min_w=800, target=15):
+    seen = set()
+    # 1) Wikipedia article images (de/en) - DB query, immune to CirrusSearch 429/too-busy
+    wfiles = []
+    for wl, wt in (wiki_titles or []):
+        wfiles.extend(wiki_article_file_titles(wt, wl))
+    wfiles = list(dict.fromkeys(wfiles))[:80]
+    for i in range(0, len(wfiles), 40):
+        js = api_get(dict(action='query', format='json', titles='|'.join(wfiles[i:i+40]), prop='imageinfo', iiprop='size|extmetadata|mime'), retries=4)
+        _count_real_photo_pages((js.get('query') or {}).get('pages', {}).values(), seen, min_w=min_w)
+        if len(seen) >= target:
+            return len(seen)
+    # 2) Commons exact/prefix categories (DB query, immune to CirrusSearch)
+    cats = commons_discover_categories(core, max_cats=5)
+    cfiles = []
+    for cat in cats:
+        if len(cfiles) >= 100: break
+        js = api_get(dict(action='query', format='json', list='categorymembers', cmtitle='Category:' + cat, cmlimit=100, cmtype='file|subcat'), retries=4)
+        subs = []
+        for m in (js.get('query') or {}).get('categorymembers', []):
+            mt = m.get('title', '')
+            if mt.startswith('Category:'): subs.append(mt)
+            elif not BAD_EXT_RE.search(mt) and not WIKI_ICON_RE.search(mt): cfiles.append(mt)
+        for s in subs[:5]:
+            if len(cfiles) >= 100: break
+            js2 = api_get(dict(action='query', format='json', list='categorymembers', cmtitle=s, cmlimit=60, cmtype='file'), retries=3)
+            for m in (js2.get('query') or {}).get('categorymembers', []):
+                mt = m.get('title', '')
+                if not BAD_EXT_RE.search(mt) and not WIKI_ICON_RE.search(mt): cfiles.append(mt)
+    cfiles = list(dict.fromkeys(cfiles))[:100]
+    for i in range(0, len(cfiles), 40):
+        js = api_get(dict(action='query', format='json', titles='|'.join(cfiles[i:i+40]), prop='imageinfo', iiprop='size|extmetadata|mime'), retries=4)
+        _count_real_photo_pages((js.get('query') or {}).get('pages', {}).values(), seen, min_w=min_w)
+        if len(seen) >= target:
+            return len(seen)
+    # 3) Commons search fallback
+    for q in list(dict.fromkeys([core, name])):
+        js = api_get(dict(action='query', format='json', generator='search', gsrnamespace=6, gsrlimit=50, gsrsearch=q, prop='imageinfo', iiprop='size|extmetadata|mime'), retries=5)
+        _count_real_photo_pages((js.get('query') or {}).get('pages', {}).values(), seen, min_w=min_w)
+        if len(seen) >= target:
+            return len(seen)
+        time.sleep(0.3)
+    return len(seen)
+
+def verify_entity_live(name, lang='de', min_commons_hits=15):
     core = core_brand_name(name)
     if len(core) < 2:
         return False, 'name too short', 0
-    wiki_langs = [lang] + (['en'] if lang != 'en' else [])
-    wp_ok, wp_info = False, ''
-    for wl in wiki_langs:
-        wp_ok, wp_info = _wiki_check_lang(name, core, wl)
-        if wp_ok:
-            break
-    if not wp_ok:
-        return False, f'Wikipedia check failed ({wp_info})', 0
-    cm_hits = 0
-    for q in list(dict.fromkeys([core, name])):
-        js = api_get(dict(action='query', format='json', list='search', srnamespace=6, srsearch=q, srlimit=10), retries=5)
-        th = int((js.get('query') or {}).get('searchinfo', {}).get('totalhits', 0) or 0)
-        cm_hits = max(cm_hits, th)
-        if cm_hits >= min_commons_hits:
-            break
-        time.sleep(0.3)
-    if cm_hits < min_commons_hits:
-        return False, f'Commons hits too low ({cm_hits} < {min_commons_hits})', cm_hits
-    return True, f'{wp_info}, commons={cm_hits}', cm_hits
+    ok_primary, info_primary, wt_primary = _wiki_check_lang(name, core, lang)
+    if not ok_primary or not wt_primary:
+        return False, f'Wikipedia check failed ({info_primary})', 0
+    wiki_titles = [(lang, wt_primary)]
+    wp_infos = [info_primary]
+    if lang != 'en':
+        ok_en, info_en, wt_en = _wiki_check_lang(name, core, 'en')
+        if ok_en and wt_en:
+            wiki_titles.append(('en', wt_en))
+            wp_infos.append(info_en)
+    real_cnt = probe_real_photos(name, core, wiki_titles, min_w=800, target=min_commons_hits)
+    if real_cnt < min_commons_hits:
+        return False, f'too few real Commons/Wiki photos ({real_cnt} < {min_commons_hits})', real_cnt
+    return True, f'{", ".join(wp_infos)}, real_photos>={real_cnt}', real_cnt
 
 def build_research_prompts(cfg, prev):
     ch_name = channel_name()
@@ -342,15 +451,23 @@ def stage_research(ep, cfg):
         if isinstance(pre.get('cars'), list) and len(pre['cars']) == n_expected:
             cars = pre['cars']
             print('  pre-checked list:', [c.get('name') for c in sorted(cars, key=lambda x: -int(x['rank']))], flush=True)
-        # Real live Wikipedia + Wikimedia Commons pre-check before spending tokens on item research/script
-        for v_pass in range(3):
+        # Real live Wikipedia + Wikimedia Commons photo availability check (>=15 real landscape photos) before research/script
+        verified_cache = {}
+        rejected_names = set()
+        for v_pass in range(4):
             failed = []
             for c in sorted(cars, key=lambda x: -int(x['rank'])):
-                ok_ent, info_ent, _ = verify_entity_live(c.get('name', ''), lang=LANG, min_commons_hits=8)
-                print(f"  live-check {c['rank']} {c.get('name')}: {'OK' if ok_ent else 'FAIL'} ({info_ent})", flush=True)
+                nm = c.get('name', '')
+                if nm in verified_cache:
+                    ok_ent, info_ent = verified_cache[nm]
+                else:
+                    ok_ent, info_ent, _ = verify_entity_live(nm, lang=LANG, min_commons_hits=15)
+                    verified_cache[nm] = (ok_ent, info_ent)
+                print(f"  live-check {c['rank']} {nm}: {'OK' if ok_ent else 'FAIL'} ({info_ent})", flush=True)
                 if not ok_ent:
-                    failed.append({'rank': int(c['rank']), 'name': c.get('name'), 'reason': info_ent})
-            if not failed or v_pass == 2:
+                    rejected_names.add(nm)
+                    failed.append({'rank': int(c['rank']), 'name': nm, 'reason': info_ent})
+            if not failed or v_pass == 3:
                 if failed:
                     print('  live-check warning: remaining unverified:', failed, flush=True)
                 break
@@ -358,11 +475,12 @@ def stage_research(ep, cfg):
             keep_names = [c['name'] for c in cars if int(c['rank']) not in bad_rks]
             rep_live = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
                 f'Thema: "{lst.get("title")}" ({cfg.get("topic") or lst.get("topic")}).\n'
-                f'Diese Einträge haben die Live-Prüfung auf Wikipedia & Wikimedia Commons NICHT bestanden (erfunden, obskur oder zu wenig Fotos):\n'
+                f'Diese Einträge haben die Live-Prüfung auf Wikipedia & Wikimedia Commons NICHT bestanden (zu wenig echte Fotos auf Wikimedia Commons oder kein Unternehmensartikel):\n'
                 f'{json.dumps(failed, ensure_ascii=False)}\n'
                 f'Bereits bestätigte Einträge (NICHT wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
-                'Ersetze JEDEN fehlgeschlagenen rank durch eine sehr bekannte, historisch echte Marke/Firma passend zum Thema '
-                'mit eigenem Wikipedia-Unternehmensartikel und vielen Fotos auf Wikimedia Commons.\n'
+                f'Bereits abgelehnte Marken (NICHT wieder vorschlagen): {json.dumps(sorted(rejected_names), ensure_ascii=False)}\n'
+                'Ersetze JEDEN fehlgeschlagenen rank durch eine SEHR bekannte, historisch echte Marke/Firma passend zum Thema '
+                'mit eigenem Wikipedia-Unternehmensartikel und SEHR VIELEN Fotos auf Wikimedia Commons (Filialen, Produkte, Gebäude, Werbung).\n'
                 'Gib NUR JSON zurück: {"replacements": [{"rank": 9, "name": "..."}]}'
             )}], model='qwen-max', temperature=0.3)
             rmap = {int(x['rank']): x['name'] for x in rep_live.get('replacements', []) if isinstance(x, dict) and str(x.get('rank', '')).isdigit() and x.get('name')}
@@ -375,6 +493,7 @@ def stage_research(ep, cfg):
         d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, c, prev)}], model='qwen-max', temperature=0.3)
         if isinstance(d.get('cars'), list) and d['cars'] and isinstance(d['cars'][0], dict): d = d['cars'][0]
         d['rank'] = int(c['rank'])
+        d['short_name'] = c.get('name') or d.get('name')
         if not isinstance(d.get('facts'), dict): d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
         for k in ('commons_queries', 'commons_categories'):
             if isinstance(d.get(k), str): d[k] = [d[k]]
@@ -410,8 +529,10 @@ def stage_research(ep, cfg):
                 rep_map[rk] = w['replacement']
         if not is_car_channel() and rep_map:
             for rk, rname in list(rep_map.items()):
-                ok_ent, info_ent, _ = verify_entity_live(rname, lang=LANG, min_commons_hits=8)
+                ok_ent, info_ent, _ = verify_entity_live(rname, lang=LANG, min_commons_hits=15)
                 print(f'  auto-heal live-check {rk} {rname}: {"OK" if ok_ent else "FAIL"} ({info_ent})', flush=True)
+                if not ok_ent:
+                    rep_map.pop(rk, None)
         new_cars = []
         for c in res['cars']:
             rk = int(c['rank'])
@@ -419,6 +540,7 @@ def stage_research(ep, cfg):
                 d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, {'rank': rk, 'name': rep_map[rk]}, prev)}], model='qwen-max', temperature=0.3)
                 if isinstance(d.get('cars'), list) and d['cars'] and isinstance(d['cars'][0], dict): d = d['cars'][0]
                 d['rank'] = rk
+                d['short_name'] = rep_map[rk]
                 if not isinstance(d.get('facts'), dict): d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
                 for k in ('commons_queries', 'commons_categories'):
                     if isinstance(d.get(k), str): d[k] = [d[k]]
@@ -528,23 +650,40 @@ def script_fix(res):
     return res
 
 # ---------------------------------------------------------------- 3 images
-OKL = re.compile(r'^(CC BY(-SA)? [1-4]\.0.*|CC0|Public domain|PDM.*)$', re.I)
-
-def add_pages(F, car, pages, rx, ex, min_w=1200, ar_min=1.25, ar_max=2.0):
+def add_pages(F, car, pages, rx, ex, min_w=1200, ar_min=1.25, ar_max=2.0, allow_png=False):
     have = {c['title'] for c in F}; n = 0
     for p in pages:
         ii = (p.get('imageinfo') or [None])[0]
         if not ii or p['title'] in have: continue
+        if BAD_EXT_RE.search(p['title']) or (allow_png and WIKI_ICON_RE.search(p['title'])): continue
         if rx and not rx.search(p['title']): continue
         if ex and ex.search(p['title']): continue
         em = ii.get('extmetadata', {}); lic = em.get('LicenseShortName', {}).get('value', '').strip()
-        if 'jpeg' not in ii.get('mime', '') or ii['width'] < min_w: continue
+        mime = ii.get('mime', '').lower()
+        mime_ok = ('jpeg' in mime) or (allow_png and 'png' in mime)
+        if not mime_ok or ii['width'] < min_w: continue
         ar = ii['width'] / max(1, ii['height'])
         if not (ar_min <= ar <= ar_max) or not OKL.match(lic): continue
         F.append(dict(car=car, title=p['title'], w=ii['width'], h=ii['height'], lic=lic, author=clean(em.get('Artist', {}).get('value', '')),
                       url=ii['url'], thumb=ii.get('thumburl') or ii['url'], page=ii['descriptionurl'],
                       desc=clean(em.get('ImageDescription', {}).get('value', ''))[:300]))
         have.add(p['title']); n += 1
+    return n
+
+def wiki_article_photos(F, car_prefix, name, lang='de', ex=None, **kw):
+    core = core_brand_name(name)
+    wfiles = []
+    for wl in list(dict.fromkeys([lang, 'en'])):
+        ok_wl, _, wt = _wiki_check_lang(name, core, wl)
+        if ok_wl and wt:
+            wfiles.extend(wiki_article_file_titles(wt, wl))
+    wfiles = list(dict.fromkeys(wfiles))[:80]
+    n = 0
+    for i in range(0, len(wfiles), 40):
+        js = api_get(dict(action='query', format='json', titles='|'.join(wfiles[i:i+40]),
+                          prop='imageinfo', iiprop='url|size|extmetadata|mime', iiurlwidth=640), retries=4)
+        n += add_pages(F, car_prefix, (js.get('query') or {}).get('pages', {}).values(), None, ex, allow_png=True, **kw)
+        time.sleep(0.2)
     return n
 
 def commons_search(F, car, rx, ex, queries, **kw):
@@ -648,30 +787,56 @@ def build_vl_prompt(item):
     )
 
 def vl_check(car, items):
+    if not items:
+        return {}
     content = [{'type': 'text', 'text': build_vl_prompt(car)}]
-    for idx, p in items:
-        content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(Path(p).read_bytes()).decode()}})
+    for local_i, (orig_idx, p_path) in enumerate(items):
+        raw = Path(p_path).read_bytes()
+        content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(raw).decode()}})
     try:
-        r = qwen([{'role': 'user', 'content': content}], model='qwen3-vl-plus', temperature=0.1)
-        return {int(x['i']): x for x in r.get('items', [])}
+        r = qwen([{'role': 'user', 'content': content}], model='qwen3-vl-plus', temperature=0.1, retries=3)
+        out = {}
+        for x in r.get('items', []):
+            li = int(x['i'])
+            if 0 <= li < len(items):
+                out[items[li][0]] = x
+        return out
     except SystemExit as e:
-        print('VL error', e); return {}
+        if len(items) > 1:
+            mid = len(items) // 2
+            print(f'VL batch({len(items)}) failed, splitting -> {mid}+{len(items)-mid}: {str(e)[:120]}', flush=True)
+            res = {}
+            res.update(vl_check(car, items[:mid]))
+            res.update(vl_check(car, items[mid:]))
+            return res
+        print('VL single-image error', e, flush=True)
+        return {}
 
 def stage_images(ep, cfg, per_car=9):
     from PIL import Image, ImageStat, ImageFilter
     R = jload(ep / 'research.json'); C = ep / 'work/commons'
     Ff = C / 'candidates.json'; F = jload(Ff, [])
     done = jload(C / 'searched.json', [])
-    min_w_init = 1200 if is_car_channel() else 1000
-    ar_min_init, ar_max_init = (1.25, 2.0) if is_car_channel() else (1.2, 2.15)
+    min_w_init = 1200 if is_car_channel() else 800
+    ar_min_init, ar_max_init = (1.25, 2.0) if is_car_channel() else (1.05, 2.4)
+    allow_png = not is_car_channel()
     for car in R['cars']:
         if car['prefix'] in done: continue
         rx = re.compile(car['title_regex'], re.I) if car.get('title_regex') else None
         ex = re.compile(car['exclude_regex'], re.I) if car.get('exclude_regex') else None
-        a = commons_search(F, car['prefix'], rx, ex, car.get('commons_queries', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init)
-        b = commons_cat(F, car['prefix'], rx, ex, car.get('commons_categories', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init)
+        w_add = 0
+        d_add = 0
+        if not is_car_channel():
+            lookup_name = car.get('short_name') or car['name']
+            core = core_brand_name(lookup_name)
+            w_add = wiki_article_photos(F, car['prefix'], lookup_name, lang=LANG, ex=ex, min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init)
+            disc_cats = commons_discover_categories(core, max_cats=6)
+            if disc_cats:
+                d_add = commons_cat(F, car['prefix'], None, ex, disc_cats, max_items=60, min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=True)
+        a = commons_search(F, car['prefix'], rx, ex, car.get('commons_queries', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=allow_png)
+        b = commons_cat(F, car['prefix'], rx if is_car_channel() else None, ex, car.get('commons_categories', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=allow_png)
         tot = sum(1 for c in F if c['car'] == car['prefix'])
-        target_pool = 12 if is_car_channel() else 20
+        target_pool = 12 if is_car_channel() else 24
         if tot < target_pool:
             # Auto-broaden search with cleaned core name and relaxed regex before giving up
             clean_name = re.sub(r'\([^)]*\)', '', car['name']).strip()
@@ -681,7 +846,7 @@ def stage_images(ep, cfg, per_car=9):
                 extra_q = list(dict.fromkeys([clean_name, car['name'], ' '.join(toks[:3])]))
                 c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q, min_w=1200, ar_min=1.25, ar_max=2.0)
             else:
-                core = core_brand_name(car['name'])
+                core = core_brand_name(car.get('short_name') or car['name'])
                 loose_rx = re.compile(re.escape(core), re.I) if len(core) >= 3 else None
                 extra_q = list(dict.fromkeys([
                     core,
@@ -694,13 +859,13 @@ def stage_images(ep, cfg, per_car=9):
                     f'{core} headquarters',
                     clean_name,
                 ]))
-                c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q, min_w=850, ar_min=1.15, ar_max=2.25)
-                if sum(1 for c in F if c['car'] == car['prefix']) < 14 and car.get('commons_categories'):
-                    c_add += commons_cat(F, car['prefix'], None, ex, car.get('commons_categories', []), min_w=850, ar_min=1.15, ar_max=2.25)
+                c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q, min_w=800, ar_min=1.05, ar_max=2.4, allow_png=True)
+                if sum(1 for c in F if c['car'] == car['prefix']) < 16 and car.get('commons_categories'):
+                    c_add += commons_cat(F, car['prefix'], None, ex, car.get('commons_categories', []), min_w=800, ar_min=1.05, ar_max=2.4, allow_png=True)
             tot = sum(1 for c in F if c['car'] == car['prefix'])
             print(car['prefix'], 'auto-broadened +', c_add, 'total', tot, flush=True)
         done.append(car['prefix']); jdump(Ff, F); jdump(C / 'searched.json', done)
-        print(car['prefix'], car['name'], 'candidates +', a + b, 'total', tot, flush=True)
+        print(car['prefix'], car['name'], f'candidates (wiki={w_add} cat={d_add} q={a+b}) total', tot, flush=True)
     picks = jload(C / 'picks.json', {})
     (C / 'th').mkdir(exist_ok=True)
     target_ok = max(12, per_car + 3)
@@ -723,7 +888,7 @@ def stage_images(ep, cfg, per_car=9):
                         continue
                     time.sleep(0.25)
                 try:
-                    im = Image.open(tp).convert('RGB'); im.thumbnail((512, 512)); im.save(tp, quality=85)
+                    im = Image.open(tp).convert('RGB'); im.thumbnail((448, 448)); im.save(tp, format='JPEG', quality=80)
                     g = im.convert('L'); sharp = ImageStat.Stat(g.filter(ImageFilter.FIND_EDGES)).var[0]
                 except Exception:
                     tp.unlink(missing_ok=True)
@@ -753,13 +918,13 @@ def stage_images(ep, cfg, per_car=9):
             print(pre, 'rescue relaxed-accept ->', ok_count, flush=True)
         if not is_car_channel() and ok_count < min_photos():
             # Rescue pass 2: broader Commons search (products, catalogue, logo, ads) with relaxed size filters, then VL-check only new files
-            core = core_brand_name(car['name'])
+            core = core_brand_name(car.get('short_name') or car['name'])
             seen = {c['title'] for c in scored}
             extra_q = list(dict.fromkeys([core, f'{core} logo', f'{core} Werbung', f'{core} Katalog', f'{core} Gerät',
                                           f'{core} Waschmaschine', f'{core} Kaufhaus', f'{core} Versand', f'{core} history',
                                           f'{core} advertisement', f'{core} building', f'{core} sign'] + list(car.get('commons_queries', []))))
             loose_rx = re.compile(re.escape(core), re.I) if len(core) >= 3 else None
-            commons_search(F, pre, loose_rx, None, extra_q, min_w=640, ar_min=1.0, ar_max=2.6)
+            commons_search(F, pre, loose_rx, None, extra_q, min_w=640, ar_min=1.0, ar_max=2.6, allow_png=True)
             jdump(Ff, F)
             new_c = [c for c in F if c['car'] == pre and c['title'] not in seen][:48]
             print(pre, 'rescue broadened new candidates', len(new_c), flush=True)
@@ -772,7 +937,7 @@ def stage_images(ep, cfg, per_car=9):
                         if not dl(c['thumb'], tp, retries=4): continue
                         time.sleep(0.25)
                     try:
-                        im = Image.open(tp).convert('RGB'); im.thumbnail((512, 512)); im.save(tp, quality=85)
+                        im = Image.open(tp).convert('RGB'); im.thumbnail((448, 448)); im.save(tp, format='JPEG', quality=80)
                         sharp = ImageStat.Stat(im.convert('L').filter(ImageFilter.FIND_EDGES)).var[0]
                     except Exception:
                         tp.unlink(missing_ok=True); continue
