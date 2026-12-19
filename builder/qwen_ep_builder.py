@@ -277,8 +277,8 @@ def _count_real_photo_pages(pages, seen, min_w=800, ar_min=1.05, ar_max=2.4):
         seen.add(t); n += 1
     return n
 
-def probe_real_photos(name, core, wiki_titles, min_w=800, target=15):
-    seen = set()
+def probe_real_photos(name, core, wiki_titles, min_w=800, target=15, seen_out=None):
+    seen = seen_out if seen_out is not None else set()
     # 1) Wikipedia article images (de/en) - DB query, immune to CirrusSearch 429/too-busy
     wfiles = []
     for wl, wt in (wiki_titles or []):
@@ -321,6 +321,40 @@ def probe_real_photos(name, core, wiki_titles, min_w=800, target=15):
         time.sleep(0.3)
     return len(seen)
 
+def vl_probe_subject(name, titles):
+    """Download thumbs of probed Commons files and count how many the VL model accepts as the brand.
+    Returns None if the probe could not run (network/VL problem) so it never blocks by itself."""
+    if not titles:
+        return 0
+    try:
+        tmpd = Path('/tmp/vl_probe') / hashlib.sha1(name.encode()).hexdigest()[:10]
+        tmpd.mkdir(parents=True, exist_ok=True)
+        items = []
+        for i in range(0, len(titles), 40):
+            js = api_get(dict(action='query', format='json', titles='|'.join(titles[i:i+40]), prop='imageinfo', iiprop='url', iiurlwidth=448), retries=4)
+            for pg in (js.get('query') or {}).get('pages', {}).values():
+                ii = (pg.get('imageinfo') or [None])[0]
+                if not ii or not ii.get('thumburl'): continue
+                tp = tmpd / (hashlib.sha1(pg['title'].encode()).hexdigest()[:12] + '.jpg')
+                if not tp.exists() and not dl(ii['thumburl'], tp, retries=3): continue
+                items.append((len(items), str(tp), pg['title']))
+        if not items:
+            return None
+        car = {'name': name, 'short_name': name, 'prefix': 'probe'}
+        ok = 0
+        for s0 in range(0, len(items), 8):
+            res = vl_check(car, items[s0:s0+8])
+            for it in items[s0:s0+8]:
+                v = res.get(it[0], {})
+                if v.get('correct_subject') and not v.get('watermark'):
+                    ok += 1
+            if ok >= min_photos():
+                break
+        return ok
+    except Exception as e:
+        print('  vl-probe error', name, str(e)[:120], flush=True)
+        return None
+
 def verify_entity_live(name, lang='de', min_commons_hits=15):
     core = core_brand_name(name)
     if len(core) < 2:
@@ -335,9 +369,15 @@ def verify_entity_live(name, lang='de', min_commons_hits=15):
         if ok_en and wt_en:
             wiki_titles.append(('en', wt_en))
             wp_infos.append(info_en)
-    real_cnt = probe_real_photos(name, core, wiki_titles, min_w=800, target=min_commons_hits)
+    seen_titles = set()
+    real_cnt = probe_real_photos(name, core, wiki_titles, min_w=800, target=min_commons_hits + 9, seen_out=seen_titles)
     if real_cnt < min_commons_hits:
         return False, f'too few real Commons/Wiki photos ({real_cnt} < {min_commons_hits})', real_cnt
+    if not is_car_channel():
+        vl_ok = vl_probe_subject(name, list(seen_titles)[:24])
+        if vl_ok is not None and vl_ok < min_photos():
+            return False, f'VL sample: only {vl_ok} photos really show the brand (< {min_photos()})', real_cnt
+        wp_infos.append(f'vl_ok={vl_ok}')
     return True, f'{", ".join(wp_infos)}, real_photos>={real_cnt}', real_cnt
 
 def build_research_prompts(cfg, prev):
