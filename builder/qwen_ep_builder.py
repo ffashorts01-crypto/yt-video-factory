@@ -614,9 +614,24 @@ def stage_script(ep, cfg):
     ex = jload(BUILDER / 'style_examples' / CHANNEL.get('style_example', 'blech_asphalt/script_de.json'))['segments']
     example = {s['id']: s['text'] for s in ex if s['id'] in ('seg_00_intro', 'seg_01_platz10', 'seg_11_outro')}
     sysmsg, user = build_script_prompts(cfg['ep'], R, example)
-    res = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': user}],
-               model='qwen-max', temperature=0.7, max_tokens=8192)
-    res = script_fix(res)
+    res = None
+    last_err = None
+    for attempt in range(3):
+        u_msg = user if attempt == 0 else (
+            user + f'\n\nWICHTIG (Korrektur): Deine letzte Antwort hatte nicht exakt 12 Segmente ({last_err}). '
+            'Liefere UNBEDINGT genau 12 Segmente: seg_00_intro, seg_01_platz10, seg_02_platz9, seg_03_platz8, '
+            'seg_04_platz7, seg_05_platz6, seg_06_platz5, seg_07_platz4, seg_08_platz3, seg_09_platz2, seg_10_platz1, seg_11_outro.'
+        )
+        cand = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': u_msg}],
+                    model='qwen-max', temperature=0.6 if attempt else 0.7, max_tokens=8192)
+        try:
+            res = script_fix(cand)
+            break
+        except Exception as e:
+            last_err = e
+            print(f'script attempt {attempt+1} invalid ({e}), retrying...', flush=True)
+    if res is None:
+        raise SystemExit(f'stage_script failed after 3 attempts: {last_err}')
     n = sum(len(' '.join(s['text']).split()) for s in res['segments'])
     if not is_car_channel() and n < 1200:
         print(f'script too short ({n} words < 1200), running expansion pass...', flush=True)
