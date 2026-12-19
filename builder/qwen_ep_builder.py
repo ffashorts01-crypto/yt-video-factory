@@ -76,6 +76,8 @@ def qwen(messages, model='qwen-plus', json_mode=True, temperature=0.6, retries=4
             r = httpx.post(BASE_URL + '/chat/completions', headers={'Authorization': 'Bearer ' + key()}, json=body, timeout=600)
             if r.status_code == 400 and json_mode and 'response_format' in r.text:
                 body.pop('response_format'); continue
+            if r.status_code == 400:
+                raise SystemExit(f'Qwen HTTP 400: {r.text[:300]}')
             r.raise_for_status()
             txt = r.json()['choices'][0]['message']['content']
             if isinstance(txt, list): txt = ''.join(p.get('text', '') for p in txt)
@@ -120,8 +122,8 @@ def prev_episodes():
 BRAND_SUFFIX_RE = re.compile(
     r'\b(GmbH\s*&\s*Co\.?\s*KG|Co\.?\s*KG|Aktiengesellschaft|AG|GmbH|KG|OHG|SE|KGaA|'
     r'e\.?\s*V\.?|e\.?\s*G\.?|e\.?\s*K\.?|Ltd\.?|Inc\.?|Corp\.?|PLC|S\.A\.|N\.V\.|B\.V\.|'
-    r'Versandhaus|Baumarkt|Warenhaus|Kaufhaus|Hausgeräte|Gruppe|Holding|Werke|'
-    r'Drogeriemarkt|Handelsgesellschaft|Unternehmensgruppe|Konzern)\b',
+    r'Versandhaus|Versandhandel|Baumarkt|Warenhaus|Kaufhaus|Hausgeräte|Gruppe|Holding|Werke|'
+    r'Drogeriemarkt|Handelsgesellschaft|Unternehmensgruppe|Konzern|Unternehmen)\b',
     re.I,
 )
 
@@ -130,6 +132,20 @@ def core_brand_name(name):
     s = BRAND_SUFFIX_RE.sub('', s)
     s = re.sub(r'[\s,&/-]+$', '', re.sub(r'\s+', ' ', s)).strip()
     return s or re.sub(r'\([^)]*\)', '', str(name or '')).strip()
+
+def _norm_name(n):
+    s = re.sub(r'\([^)]*\)', '', str(n or '').lower())
+    s = BRAND_SUFFIX_RE.sub(' ', s)
+    s = s.replace('&', ' ')
+    return re.sub(r'[^a-z0-9äöüß]', '', s)
+
+def _name_keys(n):
+    keys = set()
+    for s in (n, core_brand_name(n)):
+        k = _norm_name(s)
+        if k:
+            keys.add(k)
+    return keys
 
 def clean(s): return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', s or '')).strip()
 
@@ -174,6 +190,14 @@ BIZ_WIKI_RE = re.compile(
     r'bankrupt\w*|subsidiary|business|airline|department store|electronics|supermarket)\b',
     re.I,
 )
+CAR_WIKI_RE = re.compile(
+    r'\b(automobil\w*|pkw|personenkraftwagen|kleinwagen|kompaktklasse|mittelklasse|oberklasse|'
+    r'sportwagen|cabrio\w*|kombi\w*|geländewagen|limousine|coupé|coupe|roadster|fahrzeug\w*|'
+    r'baureihe|modellreihe|kraftfahrzeug|motor|hubraum|bauzeit|'
+    r'automobile|car|vehicle|sedan|hatchback|convertible|wagon|estate|suv|off-road|sports car|'
+    r'supermini|compact car|executive car|produced|manufactured|automaker)\b',
+    re.I,
+)
 NON_BIZ_WIKI_RE = re.compile(
     r'(steht für:|begriffsklärung|gemeinde\s+im|ist eine?\s+(?:[\w-]+\s+)?gemeinde|'
     r'ist ein name folgender orte|adelsgeschlecht|alltagssprachlicher begriff|may refer to:|'
@@ -203,6 +227,8 @@ def _wiki_check_lang(name, core, wiki_lang):
     base = f'https://{wiki_lang}.wikipedia.org/w/api.php'
     core_low = core.lower()
     name_low = re.sub(r'\([^)]*\)', '', str(name or '')).strip().lower()
+    car_mode = is_car_channel()
+    core_toks = [t for t in re.split(r'[\s/-]+', core_low) if len(t) >= 2]
     for q in list(dict.fromkeys([name, core])):
         js = api_get(dict(action='query', format='json', list='search', srsearch=q, srlimit=6), base=base, retries=4)
         hits = (js.get('query') or {}).get('search', [])
@@ -211,19 +237,71 @@ def _wiki_check_lang(name, core, wiki_lang):
             if NON_BIZ_WIKI_RE.search(title):
                 continue
             base_title = re.sub(r'\s*\([^)]*\)$', '', title).strip().lower()
-            tail = base_title[len(core_low):].strip() if base_title.startswith(core_low + ' ') else ''
-            if not (base_title == core_low or base_title == name_low or (tail and TITLE_BIZ_SUFFIX_RE.match(tail))):
-                continue
+            if car_mode:
+                if not core_toks or not all(t in base_title for t in core_toks[:2]):
+                    continue
+            else:
+                tail = base_title[len(core_low):].strip() if base_title.startswith(core_low + ' ') else ''
+                if not (base_title == core_low or base_title == name_low or (tail and TITLE_BIZ_SUFFIX_RE.match(tail))):
+                    continue
             snip = clean(h.get('snippet', ''))
             if NON_BIZ_WIKI_RE.search(snip):
                 continue
             ex_js = api_get(dict(action='query', format='json', titles=title, prop='extracts', exintro=1, explaintext=1, exchars=500, redirects=1), base=base, retries=3)
             for p_obj in (ex_js.get('query') or {}).get('pages', {}).values():
                 ext = p_obj.get('extract', '') or ''
-                if ext and not NON_BIZ_WIKI_RE.search(ext[:250]) and BIZ_WIKI_RE.search(ext[:450]):
-                    return True, f'{wiki_lang}.wp:{title}', title
+                if not ext or NON_BIZ_WIKI_RE.search(ext[:250]):
+                    continue
+                if car_mode:
+                    if CAR_WIKI_RE.search(ext[:450]):
+                        return True, f'{wiki_lang}.wp:{title}', title
+                else:
+                    if BIZ_WIKI_RE.search(ext[:450]):
+                        return True, f'{wiki_lang}.wp:{title}', title
         time.sleep(0.15)
-    return False, f'no business article on {wiki_lang}.wikipedia', None
+    kind = 'car' if car_mode else 'business'
+    return False, f'no {kind} article on {wiki_lang}.wikipedia', None
+
+def verify_wikipedia(name, lang='de'):
+    core = core_brand_name(name)
+    if len(core) < 2:
+        return False, 'name too short', []
+    wiki_titles = []
+    wp_infos = []
+    if is_car_channel():
+        langs_to_try = list(dict.fromkeys([lang, 'en']))
+        for wl in langs_to_try:
+            ok, info, wt = _wiki_check_lang(name, core, wl)
+            if ok and wt:
+                wiki_titles.append((wl, wt))
+                wp_infos.append(info)
+        if not wiki_titles:
+            return False, f'no car article on {"/".join(langs_to_try)}.wikipedia', []
+        return True, ', '.join(wp_infos), wiki_titles
+    if lang in ('de', 'en'):
+        ok_p, info_p, wt_p = _wiki_check_lang(name, core, lang)
+        if not ok_p or not wt_p:
+            return False, info_p, []
+        wiki_titles.append((lang, wt_p))
+        wp_infos.append(info_p)
+        if lang != 'en':
+            ok_en, info_en, wt_en = _wiki_check_lang(name, core, 'en')
+            if ok_en and wt_en:
+                wiki_titles.append(('en', wt_en))
+                wp_infos.append(info_en)
+        return True, ', '.join(wp_infos), wiki_titles
+    # Other supported languages (ru, es, pt, uk, hi, fr, pl): check target lang, fallback to en (and de for DACH)
+    langs_to_try = list(dict.fromkeys([lang, 'en', 'de']))
+    for wl in langs_to_try:
+        ok, info, wt = _wiki_check_lang(name, core, wl)
+        if ok and wt:
+            wiki_titles.append((wl, wt))
+            wp_infos.append(info)
+            if len(wiki_titles) >= 2:
+                break
+    if not wiki_titles:
+        return False, f'no business article on {"/".join(langs_to_try)}.wikipedia', []
+    return True, ', '.join(wp_infos), wiki_titles
 
 def wiki_article_file_titles(title, wiki_lang):
     base = f'https://{wiki_lang}.wikipedia.org/w/api.php'
@@ -253,12 +331,11 @@ def commons_discover_categories(core, max_cats=6):
             cl = cname.lower()
             if cl == core_low or cl.startswith(core_low + ' ') or cl.startswith(core_low + '-') or cl.startswith(core_low + '('):
                 found.append(cname)
-    # Exact match first
     found = list(dict.fromkeys(found))
     found.sort(key=lambda x: (0 if x.lower() == core_low else 1, len(x)))
     return found[:max_cats]
 
-def _count_real_photo_pages(pages, seen, min_w=800, ar_min=1.05, ar_max=2.4):
+def _collect_real_photo_pages(pages, seen, ordered, min_w=800, ar_min=1.05, ar_max=2.4, allow_png=True):
     n = 0
     for p_obj in pages:
         t = p_obj.get('title', '')
@@ -267,29 +344,30 @@ def _count_real_photo_pages(pages, seen, min_w=800, ar_min=1.05, ar_max=2.4):
         ii = (p_obj.get('imageinfo') or [None])[0]
         if not ii: continue
         mime = ii.get('mime', '').lower()
-        if 'jpeg' not in mime and 'png' not in mime: continue
+        mime_ok = ('jpeg' in mime) or (allow_png and 'png' in mime)
+        if not mime_ok: continue
         w, h = int(ii.get('width') or 0), int(ii.get('height') or 0)
         if w < min_w or h < 350: continue
         ar = w / max(1, h)
         if not (ar_min <= ar <= ar_max): continue
         em = ii.get('extmetadata', {}); lic = em.get('LicenseShortName', {}).get('value', '').strip()
         if not OKL.match(lic): continue
-        seen.add(t); n += 1
+        seen.add(t); ordered.append(t); n += 1
     return n
 
-def probe_real_photos(name, core, wiki_titles, min_w=800, target=15, seen_out=None):
-    seen = seen_out if seen_out is not None else set()
-    # 1) Wikipedia article images (de/en) - DB query, immune to CirrusSearch 429/too-busy
+def probe_real_photos(name, core, wiki_titles, min_w=800, ar_min=1.05, ar_max=2.4, allow_png=True, target=28):
+    seen, ordered = set(), []
+    # 1) Wikipedia article images (DB query, immune to CirrusSearch rate limits)
     wfiles = []
     for wl, wt in (wiki_titles or []):
         wfiles.extend(wiki_article_file_titles(wt, wl))
     wfiles = list(dict.fromkeys(wfiles))[:80]
     for i in range(0, len(wfiles), 40):
         js = api_get(dict(action='query', format='json', titles='|'.join(wfiles[i:i+40]), prop='imageinfo', iiprop='size|extmetadata|mime'), retries=4)
-        _count_real_photo_pages((js.get('query') or {}).get('pages', {}).values(), seen, min_w=min_w)
-        if len(seen) >= target:
-            return len(seen)
-    # 2) Commons exact/prefix categories (DB query, immune to CirrusSearch)
+        _collect_real_photo_pages((js.get('query') or {}).get('pages', {}).values(), seen, ordered, min_w=min_w, ar_min=ar_min, ar_max=ar_max, allow_png=allow_png)
+        if len(ordered) >= target:
+            return len(ordered), ordered
+    # 2) Commons exact/prefix categories (DB query)
     cats = commons_discover_categories(core, max_cats=5)
     cfiles = []
     for cat in cats:
@@ -309,116 +387,214 @@ def probe_real_photos(name, core, wiki_titles, min_w=800, target=15, seen_out=No
     cfiles = list(dict.fromkeys(cfiles))[:100]
     for i in range(0, len(cfiles), 40):
         js = api_get(dict(action='query', format='json', titles='|'.join(cfiles[i:i+40]), prop='imageinfo', iiprop='size|extmetadata|mime'), retries=4)
-        _count_real_photo_pages((js.get('query') or {}).get('pages', {}).values(), seen, min_w=min_w)
-        if len(seen) >= target:
-            return len(seen)
+        _collect_real_photo_pages((js.get('query') or {}).get('pages', {}).values(), seen, ordered, min_w=min_w, ar_min=ar_min, ar_max=ar_max, allow_png=allow_png)
+        if len(ordered) >= target:
+            return len(ordered), ordered
     # 3) Commons search fallback
     for q in list(dict.fromkeys([core, name])):
         js = api_get(dict(action='query', format='json', generator='search', gsrnamespace=6, gsrlimit=50, gsrsearch=q, prop='imageinfo', iiprop='size|extmetadata|mime'), retries=5)
-        _count_real_photo_pages((js.get('query') or {}).get('pages', {}).values(), seen, min_w=min_w)
-        if len(seen) >= target:
-            return len(seen)
+        _collect_real_photo_pages((js.get('query') or {}).get('pages', {}).values(), seen, ordered, min_w=min_w, ar_min=ar_min, ar_max=ar_max, allow_png=allow_png)
+        if len(ordered) >= target:
+            return len(ordered), ordered
         time.sleep(0.3)
-    return len(seen)
+    return len(ordered), ordered
 
-def vl_probe_subject(name, titles):
-    """Download thumbs of probed Commons files and count how many the VL model accepts as the brand.
-    Returns None if the probe could not run (network/VL problem) so it never blocks by itself."""
+def vl_probe_candidate(name, titles, need):
+    """Download up to 24 candidate thumbs, normalize to RGB JPEG, and count VL-verified photos."""
+    from PIL import Image
     if not titles:
         return 0
-    try:
-        tmpd = Path('/tmp/vl_probe') / hashlib.sha1(name.encode()).hexdigest()[:10]
-        tmpd.mkdir(parents=True, exist_ok=True)
-        items = []
-        for i in range(0, len(titles), 40):
-            js = api_get(dict(action='query', format='json', titles='|'.join(titles[i:i+40]), prop='imageinfo', iiprop='url', iiurlwidth=448), retries=4)
-            for pg in (js.get('query') or {}).get('pages', {}).values():
-                ii = (pg.get('imageinfo') or [None])[0]
-                if not ii or not ii.get('thumburl'): continue
-                tp = tmpd / (hashlib.sha1(pg['title'].encode()).hexdigest()[:12] + '.jpg')
-                if not tp.exists() and not dl(ii['thumburl'], tp, retries=3): continue
-                items.append((len(items), str(tp), pg['title']))
-        if not items:
-            return None
-        car = {'name': name, 'short_name': name, 'prefix': 'probe'}
-        ok = 0
-        for s0 in range(0, len(items), 8):
-            res = vl_check(car, items[s0:s0+8])
-            for it in items[s0:s0+8]:
-                v = res.get(it[0], {})
-                if v.get('correct_subject') and not v.get('watermark'):
-                    ok += 1
-            if ok >= min_photos():
-                break
-        return ok
-    except Exception as e:
-        print('  vl-probe error', name, str(e)[:120], flush=True)
-        return None
+    tmpd = Path('/tmp/vl_probe') / hashlib.sha1(name.encode()).hexdigest()[:10]
+    tmpd.mkdir(parents=True, exist_ok=True)
+    # Fetch thumb URLs in batch
+    thumb_map = {}
+    sample = titles[:24]
+    for i in range(0, len(sample), 40):
+        js = api_get(dict(action='query', format='json', titles='|'.join(sample[i:i+40]), prop='imageinfo', iiprop='url', iiurlwidth=448), retries=4)
+        for pg in (js.get('query') or {}).get('pages', {}).values():
+            ii = (pg.get('imageinfo') or [None])[0]
+            if ii and ii.get('thumburl'):
+                thumb_map[pg['title']] = ii['thumburl']
+    car = {'name': name, 'short_name': name, 'prefix': 'probe'}
+    ok = 0
+    car_mode = is_car_channel()
+    for start in range(0, len(sample), 8):
+        if ok >= need:
+            break
+        batch = []
+        for t in sample[start:start+8]:
+            u = thumb_map.get(t)
+            if not u:
+                continue
+            tp = tmpd / (hashlib.sha1(t.encode()).hexdigest()[:12] + '.jpg')
+            if not tp.exists():
+                if not dl(u, tp, retries=3):
+                    continue
+                time.sleep(0.15)
+            try:
+                im = Image.open(tp).convert('RGB')
+                im.thumbnail((448, 448))
+                im.save(tp, format='JPEG', quality=80)
+            except Exception:
+                tp.unlink(missing_ok=True)
+                continue
+            batch.append((len(batch), str(tp), t))
+        if not batch:
+            continue
+        res = vl_check(car, batch)
+        for it in batch:
+            v = res.get(it[0], {})
+            if car_mode:
+                passed = v.get('correct_model') and v.get('body_ok', True) and v.get('exterior') and not v.get('watermark') and v.get('is_photo', True)
+            else:
+                passed = v.get('correct_subject') and v.get('framing_ok', True) and not v.get('watermark') and v.get('is_usable', True)
+            if passed:
+                ok += 1
+    return ok
 
-def verify_entity_live(name, lang='de', min_commons_hits=15):
+def verify_candidate(name, lang='de'):
+    """Single-pass gate for one candidate: Wikipedia + Commons photo count + VL photo verification."""
     core = core_brand_name(name)
     if len(core) < 2:
-        return False, 'name too short', 0
-    ok_primary, info_primary, wt_primary = _wiki_check_lang(name, core, lang)
-    if not ok_primary or not wt_primary:
-        return False, f'Wikipedia check failed ({info_primary})', 0
-    wiki_titles = [(lang, wt_primary)]
-    wp_infos = [info_primary]
-    if lang != 'en':
-        ok_en, info_en, wt_en = _wiki_check_lang(name, core, 'en')
-        if ok_en and wt_en:
-            wiki_titles.append(('en', wt_en))
-            wp_infos.append(info_en)
-    seen_titles = set()
-    real_cnt = probe_real_photos(name, core, wiki_titles, min_w=800, target=min_commons_hits + 9, seen_out=seen_titles)
-    if real_cnt < min_commons_hits:
-        return False, f'too few real Commons/Wiki photos ({real_cnt} < {min_commons_hits})', real_cnt
-    if not is_car_channel():
-        vl_ok = vl_probe_subject(name, list(seen_titles)[:24])
-        if vl_ok is not None and vl_ok < min_photos():
-            return False, f'VL sample: only {vl_ok} photos really show the brand (< {min_photos()})', real_cnt
-        wp_infos.append(f'vl_ok={vl_ok}')
-    return True, f'{", ".join(wp_infos)}, real_photos>={real_cnt}', real_cnt
+        return False, 'name too short', {}
+    ok_wp, wp_info, wiki_titles = verify_wikipedia(name, lang=lang)
+    if not ok_wp:
+        return False, wp_info, {}
+    min_w = 1200 if is_car_channel() else 800
+    ar_min, ar_max = (1.25, 2.0) if is_car_channel() else (1.05, 2.4)
+    allow_png = not is_car_channel()
+    min_pool = max(min_photos() + 2, 8)
+    real_cnt, ordered = probe_real_photos(
+        name, core, wiki_titles,
+        min_w=min_w, ar_min=ar_min, ar_max=ar_max, allow_png=allow_png, target=28,
+    )
+    if real_cnt < min_pool:
+        return False, f'too few real Commons/Wiki photos ({real_cnt} < {min_pool})', {}
+    need = min_photos()
+    vl_ok = vl_probe_candidate(name, ordered, need=need)
+    if vl_ok < need:
+        return False, f'VL verified only {vl_ok}/{need} photos', {}
+    return True, f'{wp_info}, pool={real_cnt}, vl_ok>={vl_ok}', {'wiki_titles': wiki_titles, 'real_cnt': real_cnt, 'vl_ok': vl_ok}
 
-def build_research_prompts(cfg, prev):
+def _research_sysmsg():
     ch_name = channel_name()
-    n_items = items_count()
     niche = CHANNEL.get('niche', '')
     fmt = CHANNEL.get('format', 'top10_countdown')
     if is_car_channel():
-        topic_hint = cfg.get('topic') or 'Wähle ein frisches Top-10-Thema (z. B. Kult-Cabrios, Kult-Kleinwagen, Kult-Geländewagen der 80er & 90er)'
-        sysmsg = (f'Du bist Redakteur eines deutschen YouTube-Kanals über Auto-Nostalgie der 80er und 90er ("{ch_name}"). '
-                  'Du kennst echte technische Daten, Bauzeiten, Stückzahlen und aktuelle Marktwerte (Dezember 2026) von Youngtimern. '
-                  'Antworte ausschließlich als JSON.') + lang_directive()
-        list_prompt = f"""Bisherige Folgen (Thema und Autos NICHT wiederholen, keine starken Überschneidungen):
-{json.dumps(prev, ensure_ascii=False)}
+        return (
+            f'Du bist Redakteur eines YouTube-Kanals über Auto-Nostalgie der 80er und 90er ("{ch_name}"). '
+            'Du kennst echte technische Daten, Bauzeiten, Karosserieformen, Stückzahlen und aktuelle Marktwerte (Dezember 2026) von Youngtimern. '
+            'Antworte ausschließlich als JSON.'
+        ) + lang_directive()
+    return (
+        f'Du bist Redakteur und Wirtschaftsjournalist für den YouTube-Kanal "{ch_name}" '
+        f'(Nische: {niche}, Format: {fmt}). '
+        'Du kennst verifizierte Unternehmensgeschichte, Gründungsjahre, Blütezeiten, Umsatz-, Filial- oder Mitarbeiterzahlen, '
+        'ikonische Produkte und historische Wendepunkte (Stand Dezember 2026). Antworte ausschließlich als JSON.'
+    ) + lang_directive()
 
-Plane Folge {cfg['ep']}. Thema: {topic_hint}
-Wähle genau {n_items} passende Kult-Autos, sortiert von Platz {n_items} bis Platz 1 (Platz 1 = bekanntestes/begehrtestes Modell).
-Titel im Stil: "10 Kult-… der 80er & 90er, …" (max. 80 Zeichen).
-JSON: {{"topic": "...", "title": "...", "category_word": "...", "plural": "...", "cars": [{{"rank": {n_items}, "name": "..."}}, ... genau {n_items} ...], "platz1_raetsel": "Hinweis auf Platz 1 ohne Namen"}}"""
+def _clean_candidate_list(raw_list, exclude_keys):
+    out = []
+    seen = set(exclude_keys)
+    for item in (raw_list or []):
+        s = item.get('name') if isinstance(item, dict) else item
+        if not isinstance(s, str):
+            continue
+        s = re.sub(r'^\s*\d+[\.\)\-:\s]+', '', s).strip()
+        if not (2 <= len(s) <= 65) or len(s.split()) > 7:
+            continue
+        ks = _name_keys(s)
+        if not ks or (ks & seen):
+            continue
+        seen.update(ks)
+        out.append(s)
+    return out
+
+def generate_candidate_pool(cfg, prev, sysmsg, exclude_names, count=28, need_header=True):
+    """Step A: Ask Qwen for a large pool of 25-30 candidate items up front (and episode framing on batch 1)."""
+    n_items = items_count()
+    niche = CHANNEL.get('niche', '')
+    topic_hint = cfg.get('topic') or (
+        'Wähle ein frisches Top-10-Thema (z. B. Kult-Cabrios, Kult-Kleinwagen, Kult-Geländewagen der 80er & 90er)'
+        if is_car_channel() else f'Wähle ein starkes Top-{n_items}-Thema passend zur Nische: {niche}'
+    )
+    extra_rules = CHANNEL.get('topic_prompt_rules', '')
+    rules_block = ('\n' + extra_rules + '\n') if extra_rules else ''
+    excl_block = json.dumps(sorted(set(exclude_names)), ensure_ascii=False)
+    prev_block = json.dumps(prev, ensure_ascii=False)
+    if is_car_channel():
+        header_json = (
+            '"topic": "...", "title": "10 Kult-… (max 80 Zeichen)", "category_word": "...", "plural": "...", "era_badge": "80er & 90er", '
+            if need_header else ''
+        )
+        prompt = f"""Bisherige Folgen (NICHT wiederholen): {prev_block}
+Bereits geprüfte/ausgeschlossene Namen (NICHT nennen): {excl_block}
+
+Folge {cfg['ep']}. Thema: {topic_hint}
+Liefere einen breiten Pool von genau {count} verschiedenen, echten Kult-Autos, die zu 100% exakt zum Thema, zur Epoche und zur Karosserieform passen (z. B. bei Cabrios NUR echte Cabrios/Roadster, KEINE Coupés/Limousinen).
+Jedes Modell muss einen eigenen Wikipedia-Artikel und viele echte Außenfotos auf Wikimedia Commons haben.
+Keine Duplikate, keine obskuren Prototypen. Sortiere grob nach Bekanntheit (bekannteste zuerst).
+JSON: {{{header_json}"candidates": ["Marke Modell 1", "Marke Modell 2", ...]}}"""
     else:
-        topic_hint = cfg.get('topic') or f'Wähle ein starkes Top-{n_items}-Thema passend zur Nische: {niche}'
-        extra_rules = CHANNEL.get('topic_prompt_rules', '')
-        rules_block = ('\n' + extra_rules + '\n') if extra_rules else ''
-        sysmsg = (f'Du bist Redakteur und Wirtschaftsjournalist für den YouTube-Kanal "{ch_name}" '
-                  f'(Nische: {niche}, Format: {fmt}). '
-                  'Du kennst verifizierte Unternehmensgeschichte, Gründungsjahre, Blütezeiten, Umsatz-, Filial- oder Mitarbeiterzahlen, '
-                  'ikonische Produkte und historische Wendepunkte (Stand Dezember 2026). Antworte ausschließlich als JSON.') + lang_directive()
-        list_prompt = f"""Bisherige Folgen (Thema und Marken/Unternehmen NICHT wiederholen, keine starken Überschneidungen):
-{json.dumps(prev, ensure_ascii=False)}
+        header_json = (
+            '"topic": "...", "title": "klickstarker seriöser Doku-Titel max 80 Zeichen", "category_word": "z. B. Marke", "plural": "z. B. Marken", "era_badge": "max 14 Zeichen, z. B. 80er & 90er", '
+            if need_header else ''
+        )
+        prompt = f"""Bisherige Folgen (NICHT wiederholen): {prev_block}
+Bereits geprüfte/ausgeschlossene Namen (NICHT nennen): {excl_block}
 {rules_block}
-Plane Folge {cfg['ep']}. Thema: {topic_hint}
-Wähle genau {n_items} echte, passende Unternehmen, Marken, Handelsketten oder ikonische Produkte, sortiert von {L('rank')} {n_items} bis {L('rank')} 1 ({L('rank')} 1 = bekanntestes/ikonischstes Beispiel, ideal als Rätsel im Intro).
-WICHTIG: Wähle AUSSCHLIESSLICH bekannte, echte, historisch belegte Unternehmen/Marken, die zu 100% exakt zur Region, Epoche und zum Thema passen (z. B. bei deutschen Marken NUR wirklich in Deutschland gegründete Marken — NIEMALS ausländische Marken wie Sanyo, Kronenbourg oder JET, und KEINE obskuren/erfundenen Namen). Jede gewählte Marke muss einen eigenen Wikipedia-Artikel und reiche echte Foto-Abdeckung auf Wikimedia Commons haben (Filialen, Gebäude, Zentrale, Werk, Produkte, historische Schilder/Logos).
-Titel: klickstarker, seriöser Doku-Titel (max. 80 Zeichen, ohne Clickbait-Lügen).
-Hinweis: Verwende im JSON den technischen Schlüssel "cars" für die Liste der {n_items} Einträge.
-JSON: {{"topic": "...", "title": "...", "category_word": "z. B. Marke oder Unternehmen", "plural": "z. B. Marken oder Firmen", "era_badge": "kurzes Badge max 14 Zeichen, z. B. 80er & 90er oder Business-Doku", "cars": [{{"rank": {n_items}, "name": "..."}}, ... genau {n_items} ...], "platz1_raetsel": "Hinweis auf Platz 1 ohne Namen", "platz1_raetsel_kurz": "kurze Rätselzeile max 36 Zeichen"}}"""
-    return sysmsg, list_prompt
+Folge {cfg['ep']}. Thema: {topic_hint}
+Liefere einen breiten Pool von genau {count} verschiedenen, bekannten, historisch belegten Unternehmen/Marken/Handelsketten/Produkten, die zu 100% exakt zu Land/Region, Epoche und Status des Themas passen:
+- Bei deutschen Marken NUR wirklich in Deutschland gegründete Marken (NIEMALS ausländische Marken wie Sanyo, Kronenbourg, JET, C&A, Nokia, Kodak, Blockbuster).
+- Bei "verschwundenen / insolventen" Marken NUR Marken, deren ursprüngliches Unternehmen insolvent ging, geschlossen wurde oder aus dem Alltag verschwand (Traditionsmarken wie Grundig, Telefunken, Quelle, Neckermann, Karstadt, Hertie, Salamander, Loewe, Agfa, Praktiker, Schlecker, Tengelmann, Bauknecht, Air Berlin, Borgward sind ausdrücklich erwünscht, auch wenn der Name später lizenziert wurde — aber NIEMALS noch regulär erfolgreiche aktive Konzerne wie Opel, Lidl, Aldi, Fielmann, Vapiano, MediaMarkt, Siemens).
+- Verwende jeweils den klaren, gebräuchlichen Kurznamen (so wie der Wikipedia-Artikel heißt, z. B. "Quelle", "Schlecker", "Karstadt", "Grundig", "Praktiker", "Neckermann", "Telefunken", "Salamander", "Hertie", "Agfa").
+- Jede Marke muss einen eigenen Wikipedia-Artikel und viele echte Wikimedia-Commons-Fotos (Filialen, Gebäude, Produkte, Schilder) haben.
+Sortiere grob nach Bekanntheit (bekannteste zuerst).
+JSON: {{{header_json}"candidates": ["Marke 1", "Marke 2", ...]}}"""
+    return qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': prompt}], model='qwen-max', temperature=0.5 if need_header else 0.6)
+
+def filter_candidates_by_topic(topic, title, cands, sysmsg):
+    """Step B: Single strict LLM topic-fit gate on the candidate pool."""
+    if not cands:
+        return [], []
+    if is_car_channel():
+        criteria = (
+            'Prüfe streng JEDES Auto aus der Liste:\n'
+            '1) Existiert dieses reale Serienmodell wirklich?\n'
+            '2) Passt es zu 100% zum Thema, zur Epoche/Bauzeit und exakt zur Karosserieform (z. B. Cabrio vs. Coupé, Kombi vs. Limousine)?\n'
+            '3) Ist es kein Duplikat eines anderen Modells in der Liste?\n'
+        )
+    else:
+        criteria = (
+            'Prüfe streng JEDE Marke / JEDES Unternehmen aus der Liste:\n'
+            '1) Passt es zu 100% zum Land/zur Region des Themas (bei deutschen Marken: ursprünglich in Deutschland gegründet — KEINE ausländischen Marken wie Sanyo, Kronenbourg, JET, C&A, Nokia, Kodak)?\n'
+            '2) Passt es zu 100% zur Epoche des Themas (z. B. 80er & 90er)?\n'
+            '3) Passt der Status zum Thema (bei "verschwunden / Pleite / untergegangen": ursprüngliches Unternehmen insolvent, geschlossen oder aus dem Alltag verschwunden — Traditionsmarken wie Grundig, Telefunken, Quelle, Neckermann, Karstadt, Hertie, Salamander, Loewe, Agfa, Praktiker, Schlecker, Tengelmann, Bauknecht, Air Berlin, Borgward sind OK, auch wenn der Markenname später verkauft/lizenziert wurde; aber aktiv erfolgreiche Unternehmen wie Opel, Lidl, Aldi, Fielmann, Vapiano, MediaMarkt, Siemens streng ABLEHNEN)?\n'
+            '4) Ist es ein bekanntes reales Unternehmen (kein obskurer/erfundener Name) und kein Duplikat in der Liste?\n'
+        )
+    chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
+        f'Thema: "{title}" ({topic}).\n'
+        f'Kandidatenliste: {json.dumps(cands, ensure_ascii=False)}\n'
+        + criteria +
+        'Antworte NUR als JSON: {"results": [{"name": "...", "ok": true, "reason": "kurzer Grund"}]}'
+    )}], model='qwen-max', temperature=0.1)
+    by_key = {}
+    for r in (chk.get('results') or []):
+        if isinstance(r, dict) and r.get('name'):
+            by_key[_norm_name(r['name'])] = (bool(r.get('ok')), str(r.get('reason') or ''))
+    kept, dropped = [], []
+    for s in cands:
+        res_pair = by_key.get(_norm_name(s))
+        if res_pair and res_pair[0]:
+            kept.append(s)
+        else:
+            reason = res_pair[1] if res_pair else 'not approved by topic filter'
+            dropped.append(f'{s} ({reason})')
+    return kept, dropped
 
 def build_item_research_prompt(cfg, res, c, prev):
     if is_car_channel():
-        return f"""Folge {cfg['ep']}: "{res.get('title')}". Auto auf Platz {c['rank']}: {c['name']}.
+        return f"""Folge {cfg['ep']}: "{res.get('title')}". Auto auf {L('rank')} {c['rank']}: {c['name']}.
 Frühere Folgen (Überschneidungen vermeiden): {json.dumps([p['cars'] for p in prev], ensure_ascii=False)}
 
 Liefere geprüfte Fakten und Suchparameter für Wikimedia Commons. JSON (ein Objekt, alle Felder ausgefüllt):
@@ -446,278 +622,179 @@ JSON (ein Objekt, alle Felder ausgefüllt):
  "facts": {{"gruendung": "Jahr und Ort", "bluetezeit": "Zeitraum des Höhepunkts", "kennzahlen": "Umsatz, Filialen oder Mitarbeiter auf dem Höhepunkt", "besonderheiten": ["ikonisches Produkt oder Geschäftsmodell", "Meilenstein 2", "Meilenstein 3"], "geschichte": ["Aufstieg ...", "Höhepunkt ...", "Krise/Wendepunkt ..."], "ende_oder_status": "Insolvenz/Ende mit Jahr oder heutiger Status (Stand Dez. 2026)", "headline_metric": "kurze prägnante Kennzahl für Einblendung (max 22 Zeichen, z. B. 14.000 Filialen oder Insolvenz 2009)", "headline_metric_sub": "kurze Einordnung (z. B. Höhepunkt oder Status heute)"}},
  "confidence_notes": "wo Zahlen unsicher sind"}}"""
 
-def build_factcheck_prompt(res):
-    if is_car_channel():
-        return (
-            f'Thema dieser Folge: "{res.get("title")}" (Kategorie: {res.get("category_word")}).\n'
-            'Prüfe kritisch ZWEI Dinge:\n'
-            '1) Passt JEDES der 10 Autos wirklich zum Thema und zur Karosserieform (z. B. bei Cabrios KEIN Coupé wie Mazda MX-3, bei Kombis KEINE Limousine)? '
-            'Liste jedes unpassende Auto unter "wrong_topic" mit Grund und einem passenden Ersatzmodell auf.\n'
-            '2) Prüfe Bauzeiten, Stückzahlen, Motoren und Marktwerte (Stand Dez. 2026) auf Fehler.\n'
-            'Gib NUR JSON zurück: {"wrong_topic": [{"rank": 9, "name": "...", "reason": "...", "replacement": "..."}], '
-            '"corrections": [{"rank": 10, "field": "facts.stueckzahl", "corrected_value": "...", "reason": "..."}]}\n\n'
-            + json.dumps(res['cars'], ensure_ascii=False)
-        )
-    return (
-        f'Thema dieser Folge: "{res.get("title")}" (Kategorie: {res.get("category_word")}).\n'
-        'Prüfe kritisch ZWEI Dinge:\n'
-        f'1) Passt JEDES der {items_count()} Unternehmen/Marken zum Thema? Melde unter "wrong_topic" NUR echte gravierende Fehler '
-        '(falsches Herkunftsland, völlig falsche Kategorie, Doppelung oder obskurer/erfundener Name). '
-        'WICHTIG: Historische deutsche Traditionsmarken, deren ursprüngliches Unternehmen insolvent ging oder aus dem Alltag verschwand '
-        '(auch wenn der Markenname später verkauft/lizenziert wurde, z. B. Grundig, Telefunken, Quelle, Neckermann, Karstadt, Salamander, Loewe), '
-        'sind VOLLKOMMEN PASSEND! Wenn alle Einträge plausibel passen, gib unbedingt "wrong_topic": [] zurück.\n'
-        '2) Prüfe Gründungsjahre, Blütezeiten, Umsatz-/Filial-/Mitarbeiterzahlen und Insolvenz-/Endjahre (Stand Dez. 2026) auf sachliche Fehler.\n'
-        'Gib NUR JSON zurück: {"wrong_topic": [{"rank": 9, "name": "...", "reason": "...", "replacement": "..."}], '
-        '"corrections": [{"rank": 10, "field": "facts.kennzahlen", "corrected_value": "...", "reason": "..."}]}\n\n'
-        + json.dumps(res['cars'], ensure_ascii=False)
-    )
-
-def _norm_brand(n):
-    n = re.sub(r'\(.*?\)', '', str(n).lower())
-    n = re.sub(r'\b(ag|se|gmbh|kg|co|versandhaus|versandhandel|unternehmen|warenhaus)\b|&', ' ', n)
-    return re.sub(r'[^a-z0-9äöüß]', '', n)
-
-
-
-def _filter_candidates_by_topic(topic, title, cands, sysmsg):
-    """Fast strict LLM gate: keep only candidates that 100% match country, era, and status of the topic."""
-    clean = []
-    seen = set()
-    for n in cands:
-        if not isinstance(n, str):
-            continue
-        s = n.strip()
-        if not (2 <= len(s) <= 60) or len(s.split()) > 6:
-            continue
-        k = _norm_brand(s)
-        if k and k not in seen:
-            seen.add(k)
-            clean.append(s)
-    if not clean:
-        return []
-    chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
-        f'Thema: "{title}" ({topic}).\n'
-        f'Prüfe streng JEDEN Kandidaten aus dieser Liste: {json.dumps(clean, ensure_ascii=False)}\n'
-        'Behalte NUR Kandidaten, die zu 100% ALLE Kriterien des Themas erfüllen:\n'
-        '- Exaktes Land/Region aus dem Thema (z. B. bei "deutsche Marken" NUR deutsche Unternehmen, KEINE französischen/japanischen/US-Firmen).\n'
-        '- Exakte Dekade/Ära aus dem Thema (z. B. bei "80er & 90er" schon in den 1980ern/1990ern sehr bekannt gewesen, KEINE Gründungen ab 2000).\n'
-        '- Exakter Status aus dem Thema (z. B. bei "verschwunden/untergegangen": die ursprüngliche Firma ist insolvent, aufgelöst, eingestellt oder zerschlagen — '
-        'GÜLTIG sind auch Traditionsmarken, deren Name heute nur noch als Lizenz weiterlebt wie Grundig, Telefunken, AEG, Agfa, Bauknecht, Salamander oder Praktiker; '
-        'STRENG VERBOTEN sind heute noch normal aktive alltägliche Ketten/Konzerne wie Lidl, Aldi, Opel, C&A, Fielmann, Saturn, JET, Siemens, Bosch, VW).\n'
-        'Gib NUR die gültigen Namen unverändert als JSON zurück: {"valid": ["..."]}'
-    )}], model='qwen-max', temperature=0.0)
-    valid = chk.get('valid') if isinstance(chk, dict) else []
-    if not isinstance(valid, list):
-        return clean
-    allowed = {_norm_brand(v) for v in valid if isinstance(v, str)}
-    return [c for c in clean if _norm_brand(c) in allowed]
-
 def stage_research(ep, cfg):
+    """Clean, linear, zero-warning research pipeline:
+    A) Candidate pool (25-30) -> B) Strict topic filter -> C) Single-pass Wiki + Commons + VL verify ->
+    D) Refill up to 3 batches -> E) Hard gate (fail fast if <10) -> F) Rank 10->1 & build facts -> research.json.
+    """
     out = ep / 'research.json'
-    if out.exists(): print('research cached'); return
+    if out.exists():
+        return
     prev = prev_episodes()
-    sysmsg, list_prompt = build_research_prompts(cfg, prev)
-    lst = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': list_prompt}], model='qwen-max', temperature=0.5)
-    cars = [c for c in lst.get('cars', []) if isinstance(c, dict)]
-    n_expected = items_count()
-    assert len(cars) == n_expected, f'item list has {len(cars)} entries (expected {n_expected})'
-    if not is_car_channel():
-        pre = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
-            f'Thema: "{lst.get("title")}" ({cfg.get("topic") or lst.get("topic")}).\n'
-            f'Prüfe diese Liste von {n_expected} Marken/Unternehmen VOR der Detailrecherche: {json.dumps(cars, ensure_ascii=False)}\n'
-            'Ersetze JEDEN obskuren, unbekannten, erfundenen oder aus dem falschen Land stammenden Eintrag durch eine sehr bekannte, '
-            'historisch echte Marke mit eigenem Wikipedia-Artikel und vielen Wikimedia-Commons-Fotos (ohne Doppelungen). '
-            'Gib die komplette bereinigte Liste als JSON zurück: {"cars": [{"rank": 10, "name": "..."}, ...]}'
-        )}], model='qwen-max', temperature=0.2)
-        if isinstance(pre.get('cars'), list) and len(pre['cars']) == n_expected:
-            cars = pre['cars']
-            print('  pre-checked list:', [c.get('name') for c in sorted(cars, key=lambda x: -int(x['rank']))], flush=True)
-        # Strict topic-fit pre-filter before live-check so off-topic / still-active brands are rejected immediately
-        topic_str = cfg.get('topic') or lst.get('topic') or ''
-        title_str = lst.get('title') or topic_str
-        init_valid = {_norm_brand(n) for n in _filter_candidates_by_topic(topic_str, title_str, [c.get('name', '') for c in cars], sysmsg)}
-        print('  topic-fit initial:', sorted(init_valid), flush=True)
-        # Real live Wikipedia + Wikimedia Commons photo availability check (>=15 real landscape photos) before research/script
-        verified_cache = {}
-        rejected_names = set()
-        for v_pass in range(6):
-            failed = []
-            seen_norm = set()
-            for c in sorted(cars, key=lambda x: -int(x['rank'])):
-                nm = c.get('name', '')
-                nk = _norm_brand(nm)
-                if nk in seen_norm:
-                    print(f"  live-check {c['rank']} {nm}: FAIL (duplicate)", flush=True)
-                    failed.append({'rank': int(c['rank']), 'name': nm, 'reason': 'Doppelung'})
-                    continue
-                seen_norm.add(nk)
-                if v_pass == 0 and init_valid and nk not in init_valid:
-                    print(f"  live-check {c['rank']} {nm}: FAIL (off-topic/still-active)", flush=True)
-                    rejected_names.add(nm)
-                    failed.append({'rank': int(c['rank']), 'name': nm, 'reason': 'Passt nicht 100% zum Thema/Status/Ära'})
-                    continue
-                if nm in verified_cache:
-                    ok_ent, info_ent = verified_cache[nm]
-                else:
-                    ok_ent, info_ent, _ = verify_entity_live(nm, lang=LANG, min_commons_hits=15)
-                    verified_cache[nm] = (ok_ent, info_ent)
-                print(f"  live-check {c['rank']} {nm}: {'OK' if ok_ent else 'FAIL'} ({info_ent})", flush=True)
-                if not ok_ent:
-                    rejected_names.add(nm)
-                    failed.append({'rank': int(c['rank']), 'name': nm, 'reason': info_ent})
-            if not failed or v_pass == 5:
-                if failed:
-                    print('  live-check warning: remaining unverified:', failed, flush=True)
-                break
-            bad_rks = [f['rank'] for f in failed]
-            bad_set = set(bad_rks)
-            keep_names = [c['name'] for c in cars if int(c['rank']) not in bad_set]
-            used_norm = {_norm_brand(n) for n in keep_names}
-            need_cnt = max(10, len(bad_rks) * 5)
-            rep_live = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
-                f'Thema: "{lst.get("title")}" ({cfg.get("topic") or lst.get("topic")}).\n'
-                f'Wir brauchen {len(bad_rks)} neue, 100% zum Thema und zur genannten Dekade/Ära passende Ersatz-Marken.\n'
-                f'Bereits bestätigte Einträge (STRENG VERBOTEN zu wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
-                f'Bereits abgelehnte Marken (NICHT wieder vorschlagen): {json.dumps(sorted(rejected_names), ensure_ascii=False)}\n'
-                f'Gib eine flache Liste mit {need_cnt} SEHR bekannten, historisch echten Marken/Firmen zurück, die exakt zum Thema passen, '
-                'einen eigenen Wikipedia-Unternehmensartikel haben und SEHR VIELE echte Fotos auf Wikimedia Commons besitzen (Filialen, Produkte, Gebäude, Werbung).\n'
-                'Gib NUR JSON zurück: {"candidates": ["Marke 1", "Marke 2", ...]}'
-            )}], model='qwen-max', temperature=0.4)
-            cands = rep_live.get('candidates') if isinstance(rep_live, dict) else []
-            if not isinstance(cands, list):
-                cands = []
-            for x in (rep_live.get('replacements') or []) if isinstance(rep_live, dict) else []:
-                if isinstance(x, dict):
-                    nms = x.get('names') or x.get('name') or []
-                    cands.extend(nms if isinstance(nms, list) else [nms])
-                elif isinstance(x, str):
-                    cands.append(x)
-            rmap = {}
-            cand_iter = _filter_candidates_by_topic(topic_str, title_str, cands, sysmsg)
-            print('  live-cand topic-filtered:', cand_iter, flush=True)
-            for rk in bad_rks:
-                for cand_nm in cand_iter:
-                    ck = _norm_brand(cand_nm)
-                    if not ck or ck in used_norm or cand_nm in rejected_names:
-                        continue
-                    if cand_nm in verified_cache:
-                        ok_c, info_c = verified_cache[cand_nm]
-                    else:
-                        ok_c, info_c, _ = verify_entity_live(cand_nm, lang=LANG, min_commons_hits=15)
-                        verified_cache[cand_nm] = (ok_c, info_c)
-                    print(f"  live-cand {rk} {cand_nm}: {'OK' if ok_c else 'FAIL'} ({info_c})", flush=True)
-                    if ok_c:
-                        rmap[rk] = cand_nm
-                        used_norm.add(ck)
-                        break
-                    else:
-                        rejected_names.add(cand_nm)
-            for c in cars:
-                rk = int(c['rank'])
-                if rk in rmap:
-                    c['name'] = rmap[rk]
-    res = {k: v for k, v in lst.items() if k != 'cars'}; res['cars'] = []
-    for c in sorted(cars, key=lambda c: -int(c['rank'])):
-        d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, c, prev)}], model='qwen-max', temperature=0.3)
-        if isinstance(d.get('cars'), list) and d['cars'] and isinstance(d['cars'][0], dict): d = d['cars'][0]
-        d['rank'] = int(c['rank'])
-        d['short_name'] = c.get('name') or d.get('name')
-        if not isinstance(d.get('facts'), dict): d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
-        for k in ('commons_queries', 'commons_categories'):
-            if isinstance(d.get(k), str): d[k] = [d[k]]
-        res['cars'].append(d)
-        print('  facts', d['rank'], d.get('name'), flush=True)
-    prefs = set()
-    for i, c in enumerate(res['cars']):
-        p = re.sub(r'[^a-z]', '', str(c.get('prefix', '')).lower())[:2] or 'c%d' % i
-        while p in prefs: p += 'x'
-        prefs.add(p); c['prefix'] = p
-    heal_rejected = set(rejected_names) if not is_car_channel() else set()
-    for attempt in range(8):
-        chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_factcheck_prompt(res)}], model='qwen-max', temperature=0.2)
-        res['corrections'] = chk.get('corrections', []) if isinstance(chk, dict) else chk
-        res['wrong_topic'] = chk.get('wrong_topic', []) if isinstance(chk, dict) else []
-        if not res['wrong_topic'] or attempt == 7:
+    n_items = items_count()
+    sysmsg = _research_sysmsg()
+    prev_names = [x for p in prev for x in (p.get('cars') or [])]
+    tried_keys = set()
+    for nm in prev_names:
+        tried_keys.update(_name_keys(nm))
+    tried_names = list(prev_names)
+    accepted = []          # list of (verified_name, meta_dict)
+    accepted_keys = set()
+    rejections = []
+    header = {}
+    max_batches = 3
+
+    for batch_num in range(1, max_batches + 1):
+        if len(accepted) >= n_items:
             break
-        print(f'  research auto-heal pass {attempt+1}: replacing {len(res["wrong_topic"])} flagged item(s)', flush=True)
-        bad_ranks = {int(w['rank']) for w in res['wrong_topic'] if str(w.get('rank', '')).isdigit()}
-        for w in res['wrong_topic']:
-            if isinstance(w.get('name'), str):
-                heal_rejected.add(w['name'])
-        keep_names = [c['name'] for c in res['cars'] if int(c['rank']) not in bad_ranks]
-        used = {_norm_brand(n) for c in res['cars'] if int(c['rank']) not in bad_ranks for n in (c.get('name', ''), c.get('short_name', '')) if n}
-        need_cands = max(12, len(bad_ranks) * 6)
-        rep_prompt = (
-            f'Folge {cfg["ep"]}: "{res.get("title")}". Thema: {cfg.get("topic") or res.get("topic")}.\n'
-            f'Diese Einträge haben den Fakten-/Themen-Check NICHT bestanden und müssen ersetzt werden:\n'
-            f'{json.dumps(res["wrong_topic"], ensure_ascii=False)}\n'
-            f'Bereits belegte Einträge (STRENG VERBOTEN zu wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
-            f'Bereits abgelehnte Marken (NICHT wieder vorschlagen): {json.dumps(sorted(heal_rejected), ensure_ascii=False)}\n'
-            f'Liefere eine flache JSON-Liste mit {need_cands} alternativen, 100% zum Thema und zur genannten Ära/Dekade passenden, '
-            'SEHR bekannten Ersatz-Marken (bei 80er/90er zwingend schon in den 1980ern/1990ern groß gewesen und später wirklich '
-            'verschwunden/insolvent/eingestellt; KEINE noch normal aktiven Großkonzerne wie Opel, KEINE 2000er-Startups, KEINE Nischennamen) '
-            'mit eigenem Wikipedia-Unternehmensartikel und vielen Fotos auf Wikimedia Commons.\n'
-            'Antworte NUR mit JSON: {"candidates": ["Marke 1", "Marke 2", "Marke 3", ...]}'
+        pool_size = 28 if batch_num == 1 else 24
+        print(f'research batch {batch_num}/{max_batches}: requesting {pool_size} candidates (have {len(accepted)}/{n_items})', flush=True)
+        raw = generate_candidate_pool(
+            cfg, prev, sysmsg,
+            exclude_names=tried_names + [a[0] for a in accepted],
+            count=pool_size,
+            need_header=(batch_num == 1),
         )
-        rep = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': rep_prompt}], model='qwen-max', temperature=0.45)
-        flat_cands = []
-        for w in res['wrong_topic']:
-            r_ = w.get('replacement')
-            if isinstance(r_, str) and 2 <= len(r_.strip()) <= 50 and len(r_.strip().split()) <= 5:
-                flat_cands.append(r_.strip())
-            elif isinstance(r_, list):
-                flat_cands.extend([x for x in r_ if isinstance(x, str)])
-        if isinstance(rep, dict):
-            if isinstance(rep.get('candidates'), list):
-                flat_cands.extend([x for x in rep['candidates'] if isinstance(x, str)])
-            for x in rep.get('replacements', []) if isinstance(rep.get('replacements'), list) else []:
-                if isinstance(x, dict):
-                    nms = x.get('names') or x.get('name') or []
-                    flat_cands.extend(nms if isinstance(nms, list) else [nms])
-                elif isinstance(x, str):
-                    flat_cands.append(x)
-        if not is_car_channel():
-            flat_cands = _filter_candidates_by_topic(cfg.get('topic') or res.get('topic') or '', res.get('title') or '', flat_cands, sysmsg)
-            print('  auto-heal topic-filtered:', flat_cands, flush=True)
-        else:
-            flat_cands = [n.strip() for n in flat_cands if isinstance(n, str) and 2 <= len(n.strip()) <= 60 and len(n.split()) <= 6]
-        rep_map = {}
-        for rk in sorted(bad_ranks):
-            for rname in flat_cands:
-                nk = _norm_brand(rname)
-                if not nk or nk in used or rname in heal_rejected:
-                    continue
-                if not is_car_channel():
-                    ok_ent, info_ent, _ = verify_entity_live(rname, lang=LANG, min_commons_hits=15)
-                    print(f'  auto-heal live-check {rk} {rname}: {"OK" if ok_ent else "FAIL"} ({info_ent})', flush=True)
-                    if not ok_ent:
-                        heal_rejected.add(rname); continue
-                rep_map[rk] = rname; used.add(nk); break
-        new_cars = []
-        for c in res['cars']:
-            rk = int(c['rank'])
-            if rk in rep_map:
-                d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, {'rank': rk, 'name': rep_map[rk]}, prev)}], model='qwen-max', temperature=0.3)
-                if isinstance(d.get('cars'), list) and d['cars'] and isinstance(d['cars'][0], dict): d = d['cars'][0]
-                d['rank'] = rk
-                d['short_name'] = rep_map[rk]
-                if not isinstance(d.get('facts'), dict): d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
-                for k in ('commons_queries', 'commons_categories'):
-                    if isinstance(d.get(k), str): d[k] = [d[k]]
-                print('  replaced facts', d['rank'], d.get('name'), flush=True)
-                new_cars.append(d)
+        if batch_num == 1:
+            header = {
+                'topic': raw.get('topic') or cfg.get('topic') or '',
+                'title': raw.get('title') or cfg.get('topic') or f'Top {n_items}',
+                'category_word': raw.get('category_word') or ('Auto' if is_car_channel() else 'Marke'),
+                'plural': raw.get('plural') or ('Autos' if is_car_channel() else 'Marken'),
+                'era_badge': raw.get('era_badge') or '80er & 90er',
+            }
+            print('  topic/title:', header['title'], flush=True)
+        raw_cands = _clean_candidate_list(raw.get('candidates') or raw.get('cars') or [], tried_keys | accepted_keys)
+        print(f'  pool received: {len(raw_cands)} unique new candidates', flush=True)
+        if not raw_cands:
+            continue
+
+        # Step B: Strict topic-fit filter
+        topic_str = cfg.get('topic') or header.get('topic') or ''
+        title_str = header.get('title') or topic_str
+        kept, dropped = filter_candidates_by_topic(topic_str, title_str, raw_cands, sysmsg)
+        for nm in raw_cands:
+            if nm not in kept:
+                tried_keys.update(_name_keys(nm))
+                tried_names.append(nm)
+        print(f'  topic-fit filter: {len(kept)}/{len(raw_cands)} kept', flush=True)
+        if dropped:
+            print('  dropped by topic filter:', '; '.join(dropped[:10]), flush=True)
+            rejections.extend([f'topic:{d}' for d in dropped])
+
+        # Step C: Single-pass verification (Wikipedia + Commons + VL)
+        for cand in kept:
+            if len(accepted) >= n_items:
+                break
+            ks = _name_keys(cand)
+            if not ks or (ks & (tried_keys | accepted_keys)):
+                continue
+            tried_keys.update(ks)
+            tried_names.append(cand)
+            ok, info, meta = verify_candidate(cand, lang=LANG)
+            if ok:
+                accepted.append((cand, meta))
+                accepted_keys.update(ks)
+                print(f'  [ACCEPT {len(accepted)}/{n_items}] {cand} ({info})', flush=True)
             else:
-                new_cars.append(c)
-        res['cars'] = new_cars
-        prefs = set()
-        for i, c in enumerate(res['cars']):
-            p_code = re.sub(r'[^a-z]', '', str(c.get('prefix', '')).lower())[:2] or 'c%d' % i
-            while p_code in prefs: p_code += 'x'
-            prefs.add(p_code); c['prefix'] = p_code
-    res['cars'].sort(key=lambda c: -int(c['rank']))
+                rejections.append(f'{cand}: {info}')
+                print(f'  [REJECT] {cand} -> {info}', flush=True)
+
+    # Step E: Hard gate — NEVER pass an unverified item
+    if len(accepted) < n_items:
+        acc_names = [a[0] for a in accepted]
+        raise SystemExit(
+            f'RESEARCH GATE FAILED: only {len(accepted)}/{n_items} verified items after {max_batches} batches. '
+            f'Accepted: {json.dumps(acc_names, ensure_ascii=False)}. '
+            f'Rejections: {json.dumps(rejections[-15:], ensure_ascii=False)}'
+        )
+
+    # Step F: Rank 10 -> 1 and build structured facts ONLY for the 10 verified items
+    verified_names = [a[0] for a in accepted[:n_items]]
+    rank_resp = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
+        f'Thema: "{header["title"]}" ({header["topic"]}).\n'
+        f'Hier sind die exakt {n_items} verifizierten Einträge: {json.dumps(verified_names, ensure_ascii=False)}\n'
+        f'Sortiere EXAKT diese {n_items} Einträge von {L("rank")} {n_items} bis {L("rank")} 1 '
+        f'({L("rank")} 1 = bekanntestes/ikonischstes Beispiel, ideal als Rätsel im Intro). '
+        'Verändere KEINEN Namen und füge KEINE neuen Namen hinzu.\n'
+        f'Schreibe außerdem ein spannendes Intro-Rätsel für {L("rank")} 1 OHNE den Namen zu verraten.\n'
+        f'JSON: {{"ranked": [{{"rank": {n_items}, "name": "..."}}, ..., {{"rank": 1, "name": "..."}}], '
+        '"platz1_raetsel": "1-2 Sätze Hinweis auf Platz 1 ohne Namen", "platz1_raetsel_kurz": "kurze Rätselzeile max 36 Zeichen"}}'
+    )}], model='qwen-max', temperature=0.3)
+
+    # Map ranked output strictly back to the exact verified names
+    v_by_key = {_norm_name(v): v for v in verified_names}
+    ordered_verified = []
+    used_v = set()
+    for r in sorted(rank_resp.get('ranked') or [], key=lambda x: -int(x.get('rank', 0))):
+        vk = _norm_name(r.get('name', ''))
+        if vk in v_by_key and vk not in used_v:
+            ordered_verified.append(v_by_key[vk])
+            used_v.add(vk)
+    for v in verified_names:
+        if _norm_name(v) not in used_v:
+            ordered_verified.append(v)
+
+    res = dict(header)
+    res['platz1_raetsel'] = rank_resp.get('platz1_raetsel') or ''
+    res['platz1_raetsel_kurz'] = rank_resp.get('platz1_raetsel_kurz') or ''
+    res['wrong_topic'] = []
+
+    detailed = []
+    for idx, vname in enumerate(ordered_verified):
+        rk = n_items - idx
+        d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, {'rank': rk, 'name': vname}, prev)}], model='qwen-max', temperature=0.3)
+        if isinstance(d.get('cars'), list) and d['cars'] and isinstance(d['cars'][0], dict):
+            d = d['cars'][0]
+        d['rank'] = rk
+        d['short_name'] = vname
+        if not d.get('name'):
+            d['name'] = vname
+        if not d.get('short'):
+            d['short'] = vname[:22]
+        if not isinstance(d.get('facts'), dict):
+            d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
+        for k in ('commons_queries', 'commons_categories'):
+            if isinstance(d.get(k), str):
+                d[k] = [d[k]]
+            elif not isinstance(d.get(k), list):
+                d[k] = []
+        detailed.append(d)
+        print('  facts', rk, d['name'], flush=True)
+
+    # Unique 2-letter prefixes
+    prefs = set()
+    for i, c in enumerate(detailed):
+        p_code = re.sub(r'[^a-z]', '', str(c.get('prefix', '')).lower())[:2] or 'c%d' % i
+        while p_code in prefs:
+            p_code += 'x'
+        prefs.add(p_code)
+        c['prefix'] = p_code
+
+    # Fact-number polish pass (numbers/years only; never swaps out verified items)
+    fc = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
+        f'Thema: "{res.get("title")}". Prüfe NUR sachliche Zahlen/Jahre (Bauzeiten/Gründungsjahre, Stückzahlen/Filialen/Umsatz, Marktwerte/Insolvenzjahre, Stand Dez. 2026) auf offensichtliche Fehler. '
+        'Gib NUR JSON zurück: {"corrections": [{"rank": 10, "field": "facts.kennzahlen", "corrected_value": "...", "reason": "..."}]}\n\n'
+        + json.dumps(detailed, ensure_ascii=False)
+    )}], model='qwen-max', temperature=0.2)
+    res['factcheck_corrections'] = fc.get('corrections', [])
+    by_rank = {int(c['rank']): c for c in detailed}
+    for corr in res['factcheck_corrections']:
+        tgt = by_rank.get(int(corr.get('rank', -1)))
+        if not tgt or not corr.get('field') or corr.get('corrected_value') is None:
+            continue
+        parts = str(corr['field']).split('.')
+        obj = tgt
+        for p_k in parts[:-1]:
+            if isinstance(obj, dict) and p_k in obj:
+                obj = obj[p_k]
+            else:
+                obj = None; break
+        if isinstance(obj, dict) and parts[-1] in obj:
+            obj[parts[-1]] = corr['corrected_value']
+
+    res['cars'] = sorted(detailed, key=lambda c: -int(c['rank']))
     jdump(out, res)
-    if res['wrong_topic']:
-        raise SystemExit('RESEARCH GATE FAILED (unpassende Einträge für das Thema): ' + json.dumps(res['wrong_topic'], ensure_ascii=False))
     print('research:', res.get('title'))
     for c in res['cars']:
         f = c.get('facts'); f = f if isinstance(f, dict) else {}
