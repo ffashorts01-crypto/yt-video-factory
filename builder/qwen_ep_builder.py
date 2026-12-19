@@ -23,7 +23,7 @@ Stages (each caches its output in <ep_dir>, re-running skips finished work):
 Usage: python3 builder/qwen_ep_builder.py <stage|all> --channel blech_asphalt [--language de] --ep 7 [--topic "..."]
        python3 builder/qwen_ep_builder.py --channel business_en --language es --dry-run
 """
-import os, sys, json, re, time, base64, hashlib, subprocess, shutil, argparse, urllib.request, urllib.parse, math
+import os, sys, json, re, time, base64, hashlib, subprocess, shutil, argparse, urllib.request, urllib.parse, urllib.error, math
 from pathlib import Path
 
 BUILDER = Path(__file__).resolve().parent
@@ -57,7 +57,7 @@ def lang_directive():
     return (f' WICHTIG: Alle Texte für Zuschauer (Titel, Kapitel, Sprechertext, Metadaten, Tags, Thumbnail-Texte) ausschließlich in {li["name_en"]} ({li["name"]}) schreiben. '
             f'TTS-Regeln: {li["tts_rules"]}') if LANG != 'de' else ''
 BASE_URL = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
-UA = {'User-Agent': 'YTVideoFactoryResearch/1.0 (contact via commons)'}
+UA = {'User-Agent': 'YTVideoFactory/1.0 (https://github.com/ffashorts01-crypto/yt-video-factory)'}
 FENCE = chr(96) * 3
 
 def key():
@@ -117,6 +117,119 @@ def prev_episodes():
     return out
 
 # ---------------------------------------------------------------- 1 research
+BRAND_SUFFIX_RE = re.compile(
+    r'\b(GmbH\s*&\s*Co\.?\s*KG|Co\.?\s*KG|Aktiengesellschaft|AG|GmbH|KG|OHG|SE|KGaA|'
+    r'e\.?\s*V\.?|e\.?\s*G\.?|e\.?\s*K\.?|Ltd\.?|Inc\.?|Corp\.?|PLC|S\.A\.|N\.V\.|B\.V\.|'
+    r'Versandhaus|Baumarkt|Warenhaus|Kaufhaus|Hausgeräte|Gruppe|Holding|Werke|'
+    r'Drogeriemarkt|Handelsgesellschaft|Unternehmensgruppe|Konzern)\b',
+    re.I,
+)
+
+def core_brand_name(name):
+    s = re.sub(r'\([^)]*\)', '', str(name or '')).strip()
+    s = BRAND_SUFFIX_RE.sub('', s)
+    s = re.sub(r'[\s,&/-]+$', '', re.sub(r'\s+', ' ', s)).strip()
+    return s or re.sub(r'\([^)]*\)', '', str(name or '')).strip()
+
+def clean(s): return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', s or '')).strip()
+
+def _retry_after_seconds(headers, default_sec):
+    ra = headers.get('Retry-After') if headers else None
+    if ra:
+        try:
+            return max(1.0, min(60.0, float(ra)))
+        except ValueError:
+            pass
+    return default_sec
+
+def api_get(params, base='https://commons.wikimedia.org/w/api.php', retries=6):
+    u = base + '?' + urllib.parse.urlencode(params)
+    for k in range(retries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60) as resp:
+                js = json.loads(resp.read().decode('utf-8'))
+            err = js.get('error') if isinstance(js, dict) else None
+            if err:
+                code = str(err.get('code', ''))
+                if code in ('cirrussearch-too-busy-error', 'ratelimited', 'maxlag', 'readonly', 'internal_api_error_DBQueryTimeoutError'):
+                    time.sleep(min(30.0, 2.5 * (1.8 ** k)))
+                    continue
+            return js
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503, 504):
+                time.sleep(_retry_after_seconds(e.headers, min(45.0, 3.0 * (2 ** k))))
+                continue
+            return {}
+        except Exception:
+            time.sleep(min(30.0, 3.0 * (k + 1)))
+    return {}
+
+BIZ_WIKI_RE = re.compile(
+    r'\b(unternehmen|marke|konzern|insolvenz|versandhand\w*|baumarkt\w*|warenhaus\w*|kaufhaus\w*|drogerie\w*|'
+    r'hersteller|gesellschaft|gmbh|aktiengesellschaft|tochterunternehmen|handelskette\w*|einzelhandel\w*|'
+    r'supermarkt\w*|discounter\w*|fluggesellschaft|automobil\w*|elektronik\w*|schuhmarke\w*|textil\w*|modehaus\w*|'
+    r'filial\w*|firma|handelshaus|verlag|brauerei|lebensmittel\w*|geschäftsbank|großbank|versicherung\w*|'
+    r'telekommunikation\w*|maschinenbau\w*|mischkonzern|holding|markenname|'
+    r'company|brand|corporation|retailer|manufacturer|conglomerate|enterprise|retail chain|'
+    r'bankrupt\w*|subsidiary|business|airline|department store|electronics|supermarket)\b',
+    re.I,
+)
+NON_BIZ_WIKI_RE = re.compile(
+    r'(steht für:|begriffsklärung|gemeinde\s+im|ist eine?\s+(?:[\w-]+\s+)?gemeinde|'
+    r'ist ein name folgender orte|adelsgeschlecht|alltagssprachlicher begriff|may refer to:|'
+    r'municipality in|disambiguation)',
+    re.I,
+)
+
+def _wiki_check_lang(name, core, wiki_lang):
+    base = f'https://{wiki_lang}.wikipedia.org/w/api.php'
+    core_low = core.lower()
+    name_low = re.sub(r'\([^)]*\)', '', str(name or '')).strip().lower()
+    for q in list(dict.fromkeys([name, core])):
+        js = api_get(dict(action='query', format='json', list='search', srsearch=q, srlimit=6), base=base, retries=4)
+        hits = (js.get('query') or {}).get('search', [])
+        for h in hits[:5]:
+            title = h.get('title', '')
+            if NON_BIZ_WIKI_RE.search(title):
+                continue
+            base_title = re.sub(r'\s*\([^)]*\)$', '', title).strip().lower()
+            if not (base_title == core_low or base_title == name_low or base_title.startswith(core_low + ' ') or base_title.startswith(core_low + '-')):
+                continue
+            snip = clean(h.get('snippet', ''))
+            if NON_BIZ_WIKI_RE.search(snip):
+                continue
+            ex_js = api_get(dict(action='query', format='json', titles=title, prop='extracts', exintro=1, explaintext=1, exchars=500, redirects=1), base=base, retries=3)
+            for p in (ex_js.get('query') or {}).get('pages', {}).values():
+                ext = p.get('extract', '') or ''
+                if ext and not NON_BIZ_WIKI_RE.search(ext[:250]) and BIZ_WIKI_RE.search(ext[:450]):
+                    return True, f'{wiki_lang}.wp:{title}'
+        time.sleep(0.15)
+    return False, f'no business article on {wiki_lang}.wikipedia'
+
+def verify_entity_live(name, lang='de', min_commons_hits=8):
+    core = core_brand_name(name)
+    if len(core) < 2:
+        return False, 'name too short', 0
+    wiki_langs = [lang] + (['en'] if lang != 'en' else [])
+    wp_ok, wp_info = False, ''
+    for wl in wiki_langs:
+        wp_ok, wp_info = _wiki_check_lang(name, core, wl)
+        if wp_ok:
+            break
+    if not wp_ok:
+        return False, f'Wikipedia check failed ({wp_info})', 0
+    cm_hits = 0
+    for q in list(dict.fromkeys([core, name])):
+        js = api_get(dict(action='query', format='json', list='search', srnamespace=6, srsearch=q, srlimit=10), retries=5)
+        th = int((js.get('query') or {}).get('searchinfo', {}).get('totalhits', 0) or 0)
+        cm_hits = max(cm_hits, th)
+        if cm_hits >= min_commons_hits:
+            break
+        time.sleep(0.3)
+    if cm_hits < min_commons_hits:
+        return False, f'Commons hits too low ({cm_hits} < {min_commons_hits})', cm_hits
+    return True, f'{wp_info}, commons={cm_hits}', cm_hits
+
 def build_research_prompts(cfg, prev):
     ch_name = channel_name()
     n_items = items_count()
@@ -229,6 +342,34 @@ def stage_research(ep, cfg):
         if isinstance(pre.get('cars'), list) and len(pre['cars']) == n_expected:
             cars = pre['cars']
             print('  pre-checked list:', [c.get('name') for c in sorted(cars, key=lambda x: -int(x['rank']))], flush=True)
+        # Real live Wikipedia + Wikimedia Commons pre-check before spending tokens on item research/script
+        for v_pass in range(3):
+            failed = []
+            for c in sorted(cars, key=lambda x: -int(x['rank'])):
+                ok_ent, info_ent, _ = verify_entity_live(c.get('name', ''), lang=LANG, min_commons_hits=8)
+                print(f"  live-check {c['rank']} {c.get('name')}: {'OK' if ok_ent else 'FAIL'} ({info_ent})", flush=True)
+                if not ok_ent:
+                    failed.append({'rank': int(c['rank']), 'name': c.get('name'), 'reason': info_ent})
+            if not failed or v_pass == 2:
+                if failed:
+                    print('  live-check warning: remaining unverified:', failed, flush=True)
+                break
+            bad_rks = {f['rank'] for f in failed}
+            keep_names = [c['name'] for c in cars if int(c['rank']) not in bad_rks]
+            rep_live = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
+                f'Thema: "{lst.get("title")}" ({cfg.get("topic") or lst.get("topic")}).\n'
+                f'Diese Einträge haben die Live-Prüfung auf Wikipedia & Wikimedia Commons NICHT bestanden (erfunden, obskur oder zu wenig Fotos):\n'
+                f'{json.dumps(failed, ensure_ascii=False)}\n'
+                f'Bereits bestätigte Einträge (NICHT wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
+                'Ersetze JEDEN fehlgeschlagenen rank durch eine sehr bekannte, historisch echte Marke/Firma passend zum Thema '
+                'mit eigenem Wikipedia-Unternehmensartikel und vielen Fotos auf Wikimedia Commons.\n'
+                'Gib NUR JSON zurück: {"replacements": [{"rank": 9, "name": "..."}]}'
+            )}], model='qwen-max', temperature=0.3)
+            rmap = {int(x['rank']): x['name'] for x in rep_live.get('replacements', []) if isinstance(x, dict) and str(x.get('rank', '')).isdigit() and x.get('name')}
+            for c in cars:
+                rk = int(c['rank'])
+                if rk in rmap:
+                    c['name'] = rmap[rk]
     res = {k: v for k, v in lst.items() if k != 'cars'}; res['cars'] = []
     for c in sorted(cars, key=lambda c: -int(c['rank'])):
         d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, c, prev)}], model='qwen-max', temperature=0.3)
@@ -267,6 +408,10 @@ def stage_research(ep, cfg):
             rk = int(w['rank']) if str(w.get('rank', '')).isdigit() else None
             if rk and rk not in rep_map and w.get('replacement'):
                 rep_map[rk] = w['replacement']
+        if not is_car_channel() and rep_map:
+            for rk, rname in list(rep_map.items()):
+                ok_ent, info_ent, _ = verify_entity_live(rname, lang=LANG, min_commons_hits=8)
+                print(f'  auto-heal live-check {rk} {rname}: {"OK" if ok_ent else "FAIL"} ({info_ent})', flush=True)
         new_cars = []
         for c in res['cars']:
             rk = int(c['rank'])
@@ -318,11 +463,11 @@ def build_script_prompts(ep_num, R, example):
         rules = f"""Regeln für den Kanal "{ch_name}" ({niche}):
 - 12 Segmente: seg_00_intro, seg_01_platz10 … seg_10_platz1, seg_11_outro. Jedes Segment = Liste von Sätzen (Feld "text").
 - Intro (~100 Wörter): atmosphärischer Einstieg mit Alltagsszene aus der damaligen Zeit, Ankündigung des Countdowns von {L('rank')} zehn bis {L('rank')} eins, Ankündigung echter Zahlen (Gründung, Höhepunkt, Umsatz oder Filialen, und was am Ende passierte), Rätsel auf {L('rank')} eins OHNE den Namen zu nennen, und der Satz, dass es ganz am Ende aufgelöst wird.
-- Jedes Unternehmens-/Marken-Segment (~125–140 Wörter, 9–11 Sätze): beginnt mit "{L('rank')} {{10:|zehn:}} …" (in {li['name']}), dann Gründung und Aufstieg, ikonische Produkte oder Geschäftsmodell, Höhepunkt mit konkreten Zahlen (Umsatz, Filialen, Mitarbeiter), Wendepunkt/Krise und Ende oder heutiger Status.
-- Outro (~75 Wörter): prägnante Zusammenfassung, Frage an die Zuschauer, Bitte um Kommentare, Abo-Bitte, und Verabschiedung im Namen von "{ch_name}".
+- Jedes der 10 Unternehmens-/Marken-Segmente MUSS 125–145 Wörter (9–11 ausführliche, flüssige Sätze) lang sein — KEINE kurzen 60-Wort-Zusammenfassungen! Beginnt mit "{L('rank')} {{10:|zehn:}} …" (in {li['name']}), dann Gründung und Aufstieg, ikonische Produkte oder Geschäftsmodell, Höhepunkt mit konkreten Zahlen (Umsatz, Filialen, Mitarbeiter), Wendepunkt/Krise und Ende oder heutiger Status.
+- Outro (~75–90 Wörter): prägnante Zusammenfassung, Frage an die Zuschauer, Bitte um Kommentare, Abo-Bitte, und Verabschiedung im Namen von "{ch_name}".
 - Ton: ruhiger, seriöser Wirtschafts- und Doku-Erzähler, lebendig und sachlich, kein Hype, keine Floskeln wie "Tauche ein", "unglaublich", "Legendär!". Kurze Sätze, gesprochene Sprache.
 - Zahlen, Jahreszahlen, Währungen und Abkürzungen werden als {{Anzeige|gesprochen}} geschrieben, z. B. {{1985|neunzehnhundertfünfundachtzig}}, {{80er|Achtziger}}, {{14.000 Filialen|vierzehntausend Filialen}}, {{10 Milliarden Euro|zehn Milliarden Euro}}, {{DM|D-Mark}}, {{AG|A Ge}} (in der Zielsprache {li['name']}). Im gesprochenen Teil NIE Ziffern.
-- Gesamtlänge ca. 1400–1500 Wörter (ergibt ca. 9,5–10,5 Minuten).
+- Gesamtlänge ZWINGEND ca. 1400–1550 Wörter (ergibt ca. 9,5–10,5 Minuten Doku-Länge).
 - Nur belegte Fakten aus der Recherche; bei unsicheren Zahlen vorsichtig formulieren ("rund", "etwa")."""
         ex_block = f"""Format-Referenz für Rhythmus und {{Anzeige|gesprochen}}-Syntax (NUR Struktur/Syntax übernehmen, NICHT das alte Thema oder alte Kanalnamen):
 {json.dumps(example, ensure_ascii=False, indent=1)}"""
@@ -349,8 +494,28 @@ def stage_script(ep, cfg):
     res = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': user}],
                model='qwen-max', temperature=0.7, max_tokens=8192)
     res = script_fix(res)
-    jdump(out, res)
     n = sum(len(' '.join(s['text']).split()) for s in res['segments'])
+    if not is_car_channel() and n < 1200:
+        print(f'script too short ({n} words < 1200), running expansion pass...', flush=True)
+        exp_user = (
+            f'Der folgende Doku-Sprechertext hat nur {n} Wörter und ist zu kurz für ein 9–10-Minuten-Video.\n'
+            'Erweitere JEDES der 10 Platz-Segmente (seg_01_platz10 bis seg_10_platz1) auf 125–145 Wörter (9–11 Sätze) '
+            'mit konkreten historischen Details, Produkten, Zahlen und Wendepunkten aus der Recherche, sodass der gesamte Text ca. 1400–1500 Wörter hat.\n'
+            'Behalte exakt die 12 Segment-IDs, den ruhigen Doku-Ton und die {Anzeige|gesprochen}-Syntax bei (im gesprochenen Teil NIE Ziffern).\n\n'
+            f'Aktueller Entwurf:\n{json.dumps(res, ensure_ascii=False)}\n\n'
+            f'Recherche:\n{json.dumps(R, ensure_ascii=False)}\n\n'
+            f'Ausgabe-JSON: {{"lang": "{LANG}", "segments": [{{"id": "seg_00_intro", "kind": "intro", "text": ["satz", ...]}}, ...]}}'
+        )
+        res2 = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': exp_user}],
+                    model='qwen-max', temperature=0.7, max_tokens=8192)
+        try:
+            res2 = script_fix(res2)
+            n2 = sum(len(' '.join(s['text']).split()) for s in res2['segments'])
+            if n2 > n:
+                res, n = res2, n2
+        except Exception as e:
+            print('script expansion skipped:', e, flush=True)
+    jdump(out, res)
     print('script segments', len(res['segments']), 'words', n)
 
 def script_fix(res):
@@ -364,15 +529,6 @@ def script_fix(res):
 
 # ---------------------------------------------------------------- 3 images
 OKL = re.compile(r'^(CC BY(-SA)? [1-4]\.0.*|CC0|Public domain|PDM.*)$', re.I)
-
-def api_get(params):
-    u = 'https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode(params)
-    for k in range(5):
-        try: return json.load(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60))
-        except Exception: time.sleep(4 * (k + 1))
-    return {}
-
-def clean(s): return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', s or '')).strip()
 
 def add_pages(F, car, pages, rx, ex, min_w=1200, ar_min=1.25, ar_max=2.0):
     have = {c['title'] for c in F}; n = 0
@@ -396,33 +552,77 @@ def commons_search(F, car, rx, ex, queries, **kw):
     for q in queries:
         js = api_get(dict(action='query', format='json', generator='search', gsrnamespace=6, gsrlimit=50, gsrsearch=q,
                           prop='imageinfo', iiprop='url|size|extmetadata|mime', iiurlwidth=640))
-        n += add_pages(F, car, (js.get('query') or {}).get('pages', {}).values(), rx, ex, **kw); time.sleep(0.7)
+        n += add_pages(F, car, (js.get('query') or {}).get('pages', {}).values(), rx, ex, **kw); time.sleep(0.5)
     return n
 
-def commons_cat(F, car, rx, ex, cats, **kw):
+def commons_cat(F, car, rx, ex, cats, max_items=40, **kw):
     n = 0
     for cat in cats:
+        if n >= max_items: break
         files, subs, cont = [], [], {}
-        for _ in range(3):
-            js = api_get(dict(action='query', format='json', list='categorymembers', cmtitle='Category:' + cat, cmlimit=500, cmtype='file|subcat', **cont))
+        for _ in range(2):
+            js = api_get(dict(action='query', format='json', list='categorymembers', cmtitle='Category:' + cat, cmlimit=200, cmtype='file|subcat', **cont))
             for m in (js.get('query') or {}).get('categorymembers', []):
                 (subs if m['title'].startswith('Category:') else files).append(m['title'])
-            if 'continue' in js: cont = js['continue']
+            if 'continue' in js and len(files) < 160: cont = js['continue']
             else: break
-        for s in subs[:30]:
-            js = api_get(dict(action='query', format='json', list='categorymembers', cmtitle=s, cmlimit=500, cmtype='file'))
+        for s in subs[:10]:
+            if len(files) >= 160: break
+            js = api_get(dict(action='query', format='json', list='categorymembers', cmtitle=s, cmlimit=100, cmtype='file'))
             files += [m['title'] for m in (js.get('query') or {}).get('categorymembers', [])]
+        files = list(dict.fromkeys(files))[:160]
         for i in range(0, len(files), 40):
+            if n >= max_items: break
             js = api_get(dict(action='query', format='json', titles='|'.join(files[i:i+40]), prop='imageinfo', iiprop='url|size|extmetadata|mime', iiurlwidth=640))
-            n += add_pages(F, car, (js.get('query') or {}).get('pages', {}).values(), rx, ex, **kw); time.sleep(0.4)
+            n += add_pages(F, car, (js.get('query') or {}).get('pages', {}).values(), rx, ex, **kw); time.sleep(0.35)
     return n
 
-def dl(url, dst):
-    for k in range(4):
+def dl(url, dst, retries=5):
+    for k in range(retries):
         try:
-            data = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90).read()
-            Path(dst).write_bytes(data); return True
-        except Exception: time.sleep(3 * (k + 1))
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90) as resp:
+                data = resp.read()
+            if not data:
+                time.sleep(2 * (k + 1))
+                continue
+            Path(dst).write_bytes(data)
+            return True
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404, 410):
+                return False
+            if e.code in (429, 500, 502, 503, 504):
+                time.sleep(_retry_after_seconds(e.headers, min(45.0, 4.0 * (2 ** k))))
+                continue
+            return False
+        except Exception:
+            time.sleep(min(30.0, 3.0 * (k + 1)))
+    return False
+
+def _download_verified_photo(c, dst):
+    from PIL import Image
+    thumb_1600 = None
+    info = api_get(dict(action='query', format='json', titles=c['title'], prop='imageinfo', iiprop='url', iiurlwidth=1600), retries=4)
+    for p in (info.get('query') or {}).get('pages', {}).values():
+        ii = (p.get('imageinfo') or [{}])[0]
+        thumb_1600 = ii.get('thumburl') or ii.get('url')
+        if thumb_1600:
+            break
+    orig = c.get('url')
+    # Prefer original CDN file when <= 2400px wide (avoids dynamic thumbnailer 429s), else 1600px thumb first, with automatic fallback
+    urls = [orig, thumb_1600] if (c.get('w', 0) <= 2400) else [thumb_1600, orig]
+    urls = [u for u in dict.fromkeys(urls) if u]
+    for u in urls:
+        if not dl(u, dst):
+            continue
+        try:
+            with Image.open(dst) as raw_im:
+                im = raw_im.convert('RGB')
+                if im.width < 600 or im.height < 350:
+                    raise ValueError(f'too small: {im.width}x{im.height}')
+                im.save(dst, quality=92)
+            return True
+        except Exception:
+            Path(dst).unlink(missing_ok=True)
     return False
 
 def build_vl_prompt(item):
@@ -471,9 +671,9 @@ def stage_images(ep, cfg, per_car=9):
         a = commons_search(F, car['prefix'], rx, ex, car.get('commons_queries', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init)
         b = commons_cat(F, car['prefix'], rx, ex, car.get('commons_categories', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init)
         tot = sum(1 for c in F if c['car'] == car['prefix'])
-        target_pool = 12 if is_car_channel() else 18
+        target_pool = 12 if is_car_channel() else 20
         if tot < target_pool:
-            # Auto-broaden search with cleaned name and relaxed regex before giving up
+            # Auto-broaden search with cleaned core name and relaxed regex before giving up
             clean_name = re.sub(r'\([^)]*\)', '', car['name']).strip()
             toks = [t for t in re.split(r'[\s/-]+', clean_name) if len(t) >= 2]
             if is_car_channel():
@@ -481,19 +681,21 @@ def stage_images(ep, cfg, per_car=9):
                 extra_q = list(dict.fromkeys([clean_name, car['name'], ' '.join(toks[:3])]))
                 c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q, min_w=1200, ar_min=1.25, ar_max=2.0)
             else:
-                main_tok = max(toks, key=len) if toks else clean_name
-                loose_rx = re.compile(re.escape(main_tok), re.I) if len(main_tok) >= 3 else None
+                core = core_brand_name(car['name'])
+                loose_rx = re.compile(re.escape(core), re.I) if len(core) >= 3 else None
                 extra_q = list(dict.fromkeys([
+                    core,
+                    f'{core} Filiale',
+                    f'{core} Gebäude',
+                    f'{core} Zentrale',
+                    f'{core} Logo',
+                    f'{core} Produkt',
+                    f'{core} store',
+                    f'{core} headquarters',
                     clean_name,
-                    f'{clean_name} Filiale',
-                    f'{clean_name} Gebäude',
-                    f'{clean_name} Logo',
-                    f'{clean_name} Produkt',
-                    f'{clean_name} store',
-                    f'{clean_name} headquarters',
                 ]))
                 c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q, min_w=850, ar_min=1.15, ar_max=2.25)
-                if sum(1 for c in F if c['car'] == car['prefix']) < 12 and car.get('commons_categories'):
+                if sum(1 for c in F if c['car'] == car['prefix']) < 14 and car.get('commons_categories'):
                     c_add += commons_cat(F, car['prefix'], None, ex, car.get('commons_categories', []), min_w=850, ar_min=1.15, ar_max=2.25)
             tot = sum(1 for c in F if c['car'] == car['prefix'])
             print(car['prefix'], 'auto-broadened +', c_add, 'total', tot, flush=True)
@@ -501,58 +703,81 @@ def stage_images(ep, cfg, per_car=9):
         print(car['prefix'], car['name'], 'candidates +', a + b, 'total', tot, flush=True)
     picks = jload(C / 'picks.json', {})
     (C / 'th').mkdir(exist_ok=True)
+    target_ok = max(12, per_car + 3)
     for car in R['cars']:
         pre = car['prefix']
         if pre in picks: continue
         cands = [c for c in F if c['car'] == pre][:60]
-        batch = []
-        for j, c in enumerate(cands):
-            tp = C / 'th' / (hashlib.sha1(c['title'].encode()).hexdigest()[:12] + '.jpg')
-            if not tp.exists() and not dl(c['thumb'], tp): continue
-            try:
-                im = Image.open(tp).convert('RGB'); im.thumbnail((512, 512)); im.save(tp, quality=85)
-                g = im.convert('L'); sharp = ImageStat.Stat(g.filter(ImageFilter.FIND_EDGES)).var[0]
-            except Exception: continue
-            batch.append((j, tp, sharp))
-        vl = {}
-        for k in range(0, len(batch), 8):
-            part = batch[k:k+8]
-            res = vl_check(car, [(i, b[1]) for i, b in enumerate(part)])
-            for i, b in enumerate(part):
-                if i in res: vl[b[0]] = res[i]
         scored = []
-        for j, tp, sharp in batch:
-            v = vl.get(j, {})
-            if is_car_channel():
-                ok = v.get('correct_model') and v.get('body_ok', True) and v.get('exterior') and not v.get('watermark') and v.get('is_photo', True)
-            else:
-                ok = v.get('correct_subject') and v.get('framing_ok', True) and not v.get('watermark') and v.get('is_usable', True)
-            c = dict(cands[j]); c.update(vl=v, sharp=round(sharp, 1), thumb_path=str(tp), ok=bool(ok))
-            c['score'] = (float(v.get('quality', 0) or 0) * 10 + min(sharp, 3000) / 300 + min(c['w'], 4000) / 1000) if ok else -1
-            scored.append(c)
+        ok_count = 0
+        for start in range(0, len(cands), 8):
+            if ok_count >= target_ok:
+                break
+            chunk_idx = list(range(start, min(start + 8, len(cands))))
+            part = []
+            for j in chunk_idx:
+                c = cands[j]
+                tp = C / 'th' / (hashlib.sha1(c['title'].encode()).hexdigest()[:12] + '.jpg')
+                if not tp.exists():
+                    if not dl(c['thumb'], tp, retries=4):
+                        continue
+                    time.sleep(0.25)
+                try:
+                    im = Image.open(tp).convert('RGB'); im.thumbnail((512, 512)); im.save(tp, quality=85)
+                    g = im.convert('L'); sharp = ImageStat.Stat(g.filter(ImageFilter.FIND_EDGES)).var[0]
+                except Exception:
+                    tp.unlink(missing_ok=True)
+                    continue
+                part.append((j, tp, sharp))
+            if not part:
+                continue
+            res = vl_check(car, [(i, b[1]) for i, b in enumerate(part)])
+            for i, (j, tp, sharp) in enumerate(part):
+                v = res.get(i, {})
+                if is_car_channel():
+                    ok = v.get('correct_model') and v.get('body_ok', True) and v.get('exterior') and not v.get('watermark') and v.get('is_photo', True)
+                else:
+                    ok = v.get('correct_subject') and v.get('framing_ok', True) and not v.get('watermark') and v.get('is_usable', True)
+                c = dict(cands[j]); c.update(vl=v, sharp=round(sharp, 1), thumb_path=str(tp), ok=bool(ok))
+                c['score'] = (float(v.get('quality', 0) or 0) * 10 + min(sharp, 3000) / 300 + min(c['w'], 4000) / 1000) if ok else -1
+                scored.append(c)
+                if ok:
+                    ok_count += 1
         scored.sort(key=lambda c: -c['score'])
         jdump(C / f'scored_{pre}.json', scored)
-        picks[pre] = [c for c in scored if c['ok']][:per_car + 3]
+        picks[pre] = [c for c in scored if c['ok']][:24]
         jdump(C / 'picks.json', picks)
-        print(pre, 'checked', len(scored), 'ok', sum(c['ok'] for c in scored), flush=True)
+        print(pre, 'checked', len(scored), 'ok', ok_count, flush=True)
     credits = []
+    target_save = 10 if not is_car_channel() else per_car
     for car in R['cars']:
         pre = car['prefix']
-        for k, c in enumerate(picks[pre]):
-            iid = f'{pre}_{k:02d}'
+        pool = list(picks.get(pre, []))
+        seen_titles = {c['title'] for c in pool}
+        for sc in jload(C / f'scored_{pre}.json', []):
+            if sc.get('ok') and sc['title'] not in seen_titles:
+                pool.append(sc); seen_titles.add(sc['title'])
+        saved = []
+        for c in pool:
+            if len(saved) >= target_save:
+                break
+            iid = f'{pre}_{len(saved):02d}'
             dst = ep / 'img' / f'{iid}.jpg'
+            if dst.exists():
+                try:
+                    with Image.open(dst) as raw_im:
+                        raw_im.verify()
+                except Exception:
+                    dst.unlink(missing_ok=True)
             if not dst.exists():
-                u = c['url']
-                info = api_get(dict(action='query', format='json', titles=c['title'], prop='imageinfo', iiprop='url', iiurlwidth=2560))
-                for p in (info.get('query') or {}).get('pages', {}).values():
-                    ii = (p.get('imageinfo') or [{}])[0]; u = ii.get('thumburl') or ii.get('url') or u
-                if not dl(u, dst): continue
-                time.sleep(0.3)
-            try:
-                im = Image.open(dst).convert('RGB'); im.save(dst, quality=92)
-            except Exception: dst.unlink(missing_ok=True); continue
+                if not _download_verified_photo(c, dst):
+                    continue
+                time.sleep(0.4)
             c['id'] = iid
+            saved.append(c)
             credits.append(dict(id=iid, title=c['title'], url=c['url'], license=c['lic'], author=c['author'] or 'unbekannt', page=c['page'], size=[c['w'], c['h']]))
+        picks[pre] = saved
+        print(f'  saved {pre} ({car["name"]}): {len(saved)}/{target_save}', flush=True)
     jdump(C / 'picks.json', picks)
     jdump(ep / 'image_credits.json', credits)
     (ep / 'public/img').mkdir(parents=True, exist_ok=True)
@@ -1276,20 +1501,3 @@ if __name__ == '__main__':
     reg, CHANNEL = load_channel(a.channel)
     LANG = a.language if a.language not in (None, '', 'auto') else CHANNEL.get('language', 'de')
     get_language(LANG)
-    ROOT = REPO / 'episodes' / a.channel
-    if a.dry_run: sys.exit(dry_run(CHANNEL, LANG))
-    ROOT.mkdir(parents=True, exist_ok=True)
-    n = a.ep or CHANNEL.get('next_episode', 1)
-    if a.dir: ep = ROOT / a.dir
-    else:
-        found = [p.name for p in ROOT.glob('ep%02d_*' % n)]
-        ep = ROOT / (found[0] if found else 'ep%02d_%s' % (n, re.sub(r'[^a-z0-9]+', '_', (a.topic or 'episode').lower()).strip('_')[:40]))
-    for sub in ('img', 'public', 'work/commons', 'tts', 'tools'): (ep / sub).mkdir(parents=True, exist_ok=True)
-    cfg = {'ep': n, 'topic': a.topic, 'language': LANG, 'channel': a.channel,
-           'publish_date': a.publish_date or (CHANNEL.get('next_publish_date') if CHANNEL.get('next_episode') == n else None) or time.strftime('%Y-%m-%d'),
-           'publish_time': a.publish_time or CHANNEL.get('publish_time', '17:00')}
-    jdump(ep / 'build_config.json', cfg)
-    for f in (REMOTION / 'public').iterdir():   # shared SFX / fonts into the episode public dir
-        if f.is_file() and not (ep / 'public' / f.name).exists(): shutil.copy(f, ep / 'public' / f.name)
-    for s in (STAGES if a.stage == 'all' else [a.stage]):
-        print('=== stage', s, flush=True); globals()['stage_' + s](ep, cfg)
