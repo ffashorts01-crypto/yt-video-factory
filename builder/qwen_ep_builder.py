@@ -1501,3 +1501,20 @@ if __name__ == '__main__':
     reg, CHANNEL = load_channel(a.channel)
     LANG = a.language if a.language not in (None, '', 'auto') else CHANNEL.get('language', 'de')
     get_language(LANG)
+    ROOT = REPO / 'episodes' / a.channel
+    if a.dry_run: sys.exit(dry_run(CHANNEL, LANG))
+    ROOT.mkdir(parents=True, exist_ok=True)
+    n = a.ep or CHANNEL.get('next_episode', 1)
+    if a.dir: ep = ROOT / a.dir
+    else:
+        found = [p.name for p in ROOT.glob('ep%02d_*' % n)]
+        ep = ROOT / (found[0] if found else 'ep%02d_%s' % (n, re.sub(r'[^a-z0-9]+', '_', (a.topic or 'episode').lower()).strip('_')[:40]))
+    for sub in ('img', 'public', 'work/commons', 'tts', 'tools'): (ep / sub).mkdir(parents=True, exist_ok=True)
+    cfg = {'ep': n, 'topic': a.topic, 'language': LANG, 'channel': a.channel,
+           'publish_date': a.publish_date or (CHANNEL.get('next_publish_date') if CHANNEL.get('next_episode') == n else None) or time.strftime('%Y-%m-%d'),
+           'publish_time': a.publish_time or CHANNEL.get('publish_time', '17:00')}
+    jdump(ep / 'build_config.json', cfg)
+    for f in (REMOTION / 'public').iterdir():   # shared SFX / fonts into the episode public dir
+        if f.is_file() and not (ep / 'public' / f.name).exists(): shutil.copy(f, ep / 'public' / f.name)
+    for s in (STAGES if a.stage == 'all' else [a.stage]):
+        print('=== stage', s, flush=True); globals()['stage_' + s](ep, cfg)
