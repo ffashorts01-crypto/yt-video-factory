@@ -478,6 +478,40 @@ def _norm_brand(n):
     return re.sub(r'[^a-z0-9äöüß]', '', n)
 
 
+
+def _filter_candidates_by_topic(topic, title, cands, sysmsg):
+    """Fast strict LLM gate: keep only candidates that 100% match country, era, and status of the topic."""
+    clean = []
+    seen = set()
+    for n in cands:
+        if not isinstance(n, str):
+            continue
+        s = n.strip()
+        if not (2 <= len(s) <= 60) or len(s.split()) > 6:
+            continue
+        k = _norm_brand(s)
+        if k and k not in seen:
+            seen.add(k)
+            clean.append(s)
+    if not clean:
+        return []
+    chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
+        f'Thema: "{title}" ({topic}).\n'
+        f'Prüfe streng JEDEN Kandidaten aus dieser Liste: {json.dumps(clean, ensure_ascii=False)}\n'
+        'Behalte NUR Kandidaten, die zu 100% ALLE Kriterien des Themas erfüllen:\n'
+        '- Exaktes Land/Region aus dem Thema (z. B. bei "deutsche Marken" NUR deutsche Unternehmen, KEINE französischen/japanischen/US-Firmen).\n'
+        '- Exakte Dekade/Ära aus dem Thema (z. B. bei "80er & 90er" schon in den 1980ern/1990ern sehr bekannt gewesen, KEINE Gründungen ab 2000).\n'
+        '- Exakter Status aus dem Thema (z. B. bei "verschwunden/untergegangen": die ursprüngliche Firma ist insolvent, aufgelöst, eingestellt oder zerschlagen — '
+        'GÜLTIG sind auch Traditionsmarken, deren Name heute nur noch als Lizenz weiterlebt wie Grundig, Telefunken, AEG, Agfa, Bauknecht, Salamander oder Praktiker; '
+        'STRENG VERBOTEN sind heute noch normal aktive alltägliche Ketten/Konzerne wie Lidl, Aldi, Opel, C&A, Fielmann, Saturn, JET, Siemens, Bosch, VW).\n'
+        'Gib NUR die gültigen Namen unverändert als JSON zurück: {"valid": ["..."]}'
+    )}], model='qwen-max', temperature=0.0)
+    valid = chk.get('valid') if isinstance(chk, dict) else []
+    if not isinstance(valid, list):
+        return clean
+    allowed = {_norm_brand(v) for v in valid if isinstance(v, str)}
+    return [c for c in clean if _norm_brand(c) in allowed]
+
 def stage_research(ep, cfg):
     out = ep / 'research.json'
     if out.exists(): print('research cached'); return
@@ -498,6 +532,11 @@ def stage_research(ep, cfg):
         if isinstance(pre.get('cars'), list) and len(pre['cars']) == n_expected:
             cars = pre['cars']
             print('  pre-checked list:', [c.get('name') for c in sorted(cars, key=lambda x: -int(x['rank']))], flush=True)
+        # Strict topic-fit pre-filter before live-check so off-topic / still-active brands are rejected immediately
+        topic_str = cfg.get('topic') or lst.get('topic') or ''
+        title_str = lst.get('title') or topic_str
+        init_valid = {_norm_brand(n) for n in _filter_candidates_by_topic(topic_str, title_str, [c.get('name', '') for c in cars], sysmsg)}
+        print('  topic-fit initial:', sorted(init_valid), flush=True)
         # Real live Wikipedia + Wikimedia Commons photo availability check (>=15 real landscape photos) before research/script
         verified_cache = {}
         rejected_names = set()
@@ -512,6 +551,11 @@ def stage_research(ep, cfg):
                     failed.append({'rank': int(c['rank']), 'name': nm, 'reason': 'Doppelung'})
                     continue
                 seen_norm.add(nk)
+                if v_pass == 0 and init_valid and nk not in init_valid:
+                    print(f"  live-check {c['rank']} {nm}: FAIL (off-topic/still-active)", flush=True)
+                    rejected_names.add(nm)
+                    failed.append({'rank': int(c['rank']), 'name': nm, 'reason': 'Passt nicht 100% zum Thema/Status/Ära'})
+                    continue
                 if nm in verified_cache:
                     ok_ent, info_ent = verified_cache[nm]
                 else:
@@ -549,7 +593,8 @@ def stage_research(ep, cfg):
                 elif isinstance(x, str):
                     cands.append(x)
             rmap = {}
-            cand_iter = [n.strip() for n in cands if isinstance(n, str) and 2 <= len(n.strip()) <= 60]
+            cand_iter = _filter_candidates_by_topic(topic_str, title_str, cands, sysmsg)
+            print('  live-cand topic-filtered:', cand_iter, flush=True)
             for rk in bad_rks:
                 for cand_nm in cand_iter:
                     ck = _norm_brand(cand_nm)
@@ -588,11 +633,11 @@ def stage_research(ep, cfg):
         while p in prefs: p += 'x'
         prefs.add(p); c['prefix'] = p
     heal_rejected = set(rejected_names) if not is_car_channel() else set()
-    for attempt in range(6):
+    for attempt in range(8):
         chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_factcheck_prompt(res)}], model='qwen-max', temperature=0.2)
         res['corrections'] = chk.get('corrections', []) if isinstance(chk, dict) else chk
         res['wrong_topic'] = chk.get('wrong_topic', []) if isinstance(chk, dict) else []
-        if not res['wrong_topic'] or attempt == 5:
+        if not res['wrong_topic'] or attempt == 7:
             break
         print(f'  research auto-heal pass {attempt+1}: replacing {len(res["wrong_topic"])} flagged item(s)', flush=True)
         bad_ranks = {int(w['rank']) for w in res['wrong_topic'] if str(w.get('rank', '')).isdigit()}
@@ -616,6 +661,12 @@ def stage_research(ep, cfg):
         )
         rep = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': rep_prompt}], model='qwen-max', temperature=0.45)
         flat_cands = []
+        for w in res['wrong_topic']:
+            r_ = w.get('replacement')
+            if isinstance(r_, str) and 2 <= len(r_.strip()) <= 50 and len(r_.strip().split()) <= 5:
+                flat_cands.append(r_.strip())
+            elif isinstance(r_, list):
+                flat_cands.extend([x for x in r_ if isinstance(x, str)])
         if isinstance(rep, dict):
             if isinstance(rep.get('candidates'), list):
                 flat_cands.extend([x for x in rep['candidates'] if isinstance(x, str)])
@@ -625,7 +676,11 @@ def stage_research(ep, cfg):
                     flat_cands.extend(nms if isinstance(nms, list) else [nms])
                 elif isinstance(x, str):
                     flat_cands.append(x)
-        flat_cands = [n.strip() for n in flat_cands if isinstance(n, str) and 2 <= len(n.strip()) <= 60 and len(n.split()) <= 6]
+        if not is_car_channel():
+            flat_cands = _filter_candidates_by_topic(cfg.get('topic') or res.get('topic') or '', res.get('title') or '', flat_cands, sysmsg)
+            print('  auto-heal topic-filtered:', flat_cands, flush=True)
+        else:
+            flat_cands = [n.strip() for n in flat_cands if isinstance(n, str) and 2 <= len(n.strip()) <= 60 and len(n.split()) <= 6]
         rep_map = {}
         for rk in sorted(bad_ranks):
             for rname in flat_cands:
