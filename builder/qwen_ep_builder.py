@@ -1546,8 +1546,15 @@ for i in $(seq 0 {n-1}); do
   out=$EP/work/chunks/chunk_$(printf %02d $i).mp4
   if [ -s "$out" ] && ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$out" | grep -qx "$((e-s+1))"; then echo "skip $i"; continue; fi
   echo "chunk $i frames $s-$e start $(date +%T)"
-  npx remotion render $EP/work/bundle Episode "$out" --props=$EP/episode.json --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={os.environ.get('RENDER_CONCURRENCY', cfg.get('concurrency', 6))} --browser-executable={os.environ.get('CHROME_PATH', '/usr/bin/google-chrome')} > $EP/work/chunks/chunk_$(printf %02d $i).log 2>&1
-  echo "chunk $i exit $? end $(date +%T)"
+  BROWSER_ARG=""; [ -n "${{CHROME_PATH:-}}" ] && BROWSER_ARG="--browser-executable=$CHROME_PATH"
+  npx remotion render $EP/work/bundle Episode "$out" --props=$EP/episode.json --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={os.environ.get('RENDER_CONCURRENCY', cfg.get('concurrency', 6))} $BROWSER_ARG > $EP/work/chunks/chunk_$(printf %02d $i).log 2>&1
+  rc=$?
+  echo "chunk $i exit $rc end $(date +%T)"
+  if [ "$rc" -ne 0 ]; then
+    echo "=== FAILED CHUNK $i LOG ==="
+    tail -n 80 "$EP/work/chunks/chunk_$(printf %02d $i).log"
+    exit $rc
+  fi
 done
 echo ALLDONE
 '''

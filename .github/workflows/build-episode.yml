@@ -35,13 +35,10 @@ jobs:
         with: { node-version: "20", cache: npm, cache-dependency-path: remotion/package-lock.json }
       - name: FFmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto fonts-noto-cjk
-      - name: Chrome
-        id: chrome
-        uses: browser-actions/setup-chrome@v1
       - name: Dependencies
         run: |
           pip install -r builder/requirements.txt
-          cd remotion && npm ci
+          cd remotion && npm ci && npx remotion browser ensure
       - name: Resolve inputs
         id: args
         run: |
@@ -58,8 +55,6 @@ jobs:
         run: python3 builder/qwen_ep_builder.py --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" --dry-run
       - name: Build episode
         if: ${{ !inputs.dry_run }}
-        env:
-          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
         run: |
           DATE_ARG=""; [ -n "${{ steps.args.outputs.date }}" ] && DATE_ARG="--publish-date ${{ steps.args.outputs.date }}"
           python3 builder/qwen_ep_builder.py all --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" \
