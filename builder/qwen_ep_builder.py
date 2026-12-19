@@ -1693,40 +1693,66 @@ def stage_preflight(ep, cfg):
         raise SystemExit('PREFLIGHT FAILED: thumbnail_config.json invalid or referenced images missing')
     if not M or not M.get('intro') or not M.get('outro') or len(M.get('tags', [])) != 20:
         raise SystemExit('PREFLIGHT FAILED: metadata_text.json invalid (needs intro, outro, 20 tags)')
-    print(f'PREFLIGHT PASSED: {n_expected}/{n_expected} items verified, >={min_p} photos each, 0 cross-item mismatches, thumb & meta configs ready')
+    # 4. Verify all Remotion public assets referenced by episode.json actually exist
+    pub = ep / 'public'
+    req_assets = ['grain.png', 'oswald.ttf', 'inter.ttf', 'playfair.ttf', 'russo.ttf', 'whoosh.wav', 'whoosh2.wav', 'whoosh3.wav', 'swipe.wav', 'boom.wav', 'pop.wav']
+    if isinstance(E.get('music'), dict) and E['music'].get('file'):
+        req_assets.append(E['music']['file'])
+    for s in segs:
+        if s.get('audio'): req_assets.append(s['audio'])
+        for b in s.get('beats', []):
+            if b.get('img'): req_assets.append(b['img'])
+            for im_p in (b.get('imgs') or []): req_assets.append(im_p)
+            for sd in (b.get('sides') or []):
+                if isinstance(sd, dict) and sd.get('img'): req_assets.append(sd['img'])
+            if isinstance(b.get('sfx'), str): req_assets.append(b['sfx'])
+    missing_assets = sorted({a for a in req_assets if not (pub / a).exists()})
+    if missing_assets:
+        raise SystemExit('PREFLIGHT FAILED: missing public assets for Remotion: ' + ', '.join(missing_assets[:20]))
+    print(f'PREFLIGHT PASSED: {n_expected}/{n_expected} items verified, >={min_p} photos each, 0 cross-item mismatches, all public assets, thumb & meta configs ready')
 
 # ---------------------------------------------------------------- 7 render
 def stage_render(ep, cfg):
     C = ep / 'work/chunks'; C.mkdir(parents=True, exist_ok=True)
     jdump(C / 'bounds.json', seg_bounds(ep))
-    subprocess.run(['npx', 'remotion', 'bundle', 'src/index.jsx', '--public-dir', str(ep / 'public'), '--out-dir', str(ep / 'work/bundle')],
-                   cwd=REMOTION, check=True, stdout=open(ep / 'work/bundle.log', 'w'), stderr=subprocess.STDOUT)
+    bundle_log = ep / 'work/bundle.log'
+    with open(bundle_log, 'w') as bf:
+        rb = subprocess.run(['npx', 'remotion', 'bundle', 'src/index.jsx', '--public-dir', str(ep / 'public'), '--out-dir', str(ep / 'work/bundle')],
+                            cwd=REMOTION, stdout=bf, stderr=subprocess.STDOUT)
+    if rb.returncode != 0:
+        print('=== REMOTION BUNDLE FAILED ===', flush=True)
+        print(bundle_log.read_text(errors='replace')[-4000:], flush=True)
+        raise SystemExit(f'remotion bundle failed with exit code {rb.returncode}')
     n = len(seg_bounds(ep)) - 1
     script = f'''#!/bin/bash
-EP={ep}
-cd {REMOTION}
+EP="{ep}"
+cd "{REMOTION}"
 arr=($(python3 -c "import json;print(' '.join(map(str,json.load(open('$EP/work/chunks/bounds.json')))))"))
 for i in $(seq 0 {n-1}); do
   s=${{arr[$i]}}; e=$(( ${{arr[$((i+1))]}} - 1 ))
-  out=$EP/work/chunks/chunk_$(printf %02d $i).mp4
+  out="$EP/work/chunks/chunk_$(printf %02d $i).mp4"
   if [ -s "$out" ] && ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$out" | grep -qx "$((e-s+1))"; then echo "skip $i"; continue; fi
   echo "chunk $i frames $s-$e start $(date +%T)"
   BROWSER_ARG=""; [ -n "${{CHROME_PATH:-}}" ] && BROWSER_ARG="--browser-executable=$CHROME_PATH"
-  npx remotion render $EP/work/bundle Episode "$out" --props=$EP/episode.json --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={os.environ.get('RENDER_CONCURRENCY', cfg.get('concurrency', 6))} $BROWSER_ARG > $EP/work/chunks/chunk_$(printf %02d $i).log 2>&1
+  npx remotion render "$EP/work/bundle" Episode "$out" --props="$EP/episode.json" --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={os.environ.get('RENDER_CONCURRENCY', cfg.get('concurrency', 6))} $BROWSER_ARG > "$EP/work/chunks/chunk_$(printf %02d $i).log" 2>&1
   rc=$?
   echo "chunk $i exit $rc end $(date +%T)"
   if [ "$rc" -ne 0 ]; then
     echo "=== FAILED CHUNK $i LOG ==="
-    tail -n 80 "$EP/work/chunks/chunk_$(printf %02d $i).log"
+    tail -n 120 "$EP/work/chunks/chunk_$(printf %02d $i).log"
     exit $rc
   fi
 done
 echo ALLDONE
 '''
     (C / 'render_chunks.sh').write_text(script)
-    with open(C / 'render_all.log', 'a') as log:
-        subprocess.run(['bash', str(C / 'render_chunks.sh')], stdout=log, stderr=subprocess.STDOUT, check=True)
-    print(open(C / 'render_all.log').read()[-1500:])
+    all_log = C / 'render_all.log'
+    with open(all_log, 'a') as log:
+        rr = subprocess.run(['bash', str(C / 'render_chunks.sh')], stdout=log, stderr=subprocess.STDOUT)
+    tail_txt = all_log.read_text(errors='replace')[-4000:]
+    print(tail_txt, flush=True)
+    if rr.returncode != 0:
+        raise SystemExit(f'render_chunks.sh failed with exit code {rr.returncode}')
 
 # ---------------------------------------------------------------- 8 master
 def probe_loud(path):

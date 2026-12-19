@@ -45,6 +45,6 @@ export const Episode=(ep)=>{const L=layout(ep); const N=F(L.total); const f=useC
     <Grain/>
     <Subs subs={L.subs}/>
     {L.segs.map(s=><Sequence key={s.id} from={F(s.off)} durationInFrames={F(s.duration)+2} name={'audio '+s.id}><Audio src={src(s.audio)}/></Sequence>)}
-    {music&&<Audio src={src(music.file)} loop volume={(fr)=>Math.pow(10,(music.db||-26)/20)*interpolate(fr,[0,30,N-45,N-1],[0,1,1,0],clamp)}/>}
+    {music&&<Audio src={src(music.file)} loop volume={(fr)=>Math.pow(10,(music.db||-26)/20)*(N>80?interpolate(fr,[0,30,N-45,N-1],[0,1,1,0],clamp):1)}/>}
     <AbsoluteFill style={{background:'#000',opacity:interpolate(f,[N-15,N-1],[0,1],clamp),pointerEvents:'none'}}/>
   </AbsoluteFill>;};

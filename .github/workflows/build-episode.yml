@@ -59,7 +59,11 @@ jobs:
           DATE_ARG=""; [ -n "${{ steps.args.outputs.date }}" ] && DATE_ARG="--publish-date ${{ steps.args.outputs.date }}"
           python3 builder/qwen_ep_builder.py all --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" \
             --ep "${{ steps.args.outputs.ep }}" --topic "${{ inputs.topic }}" --publish-time "${{ inputs.publish_time }}" $DATE_ARG
-          echo "EP_DIR=$(ls -d episodes/${{ inputs.channel }}/ep$(printf %02d ${{ steps.args.outputs.ep }})_* | head -1)" >> "$GITHUB_ENV"
+      - name: Resolve episode dir
+        if: ${{ !inputs.dry_run && always() }}
+        run: |
+          D=$(ls -d episodes/${{ inputs.channel }}/ep$(printf %02d ${{ steps.args.outputs.ep }})_* 2>/dev/null | head -1 || true)
+          [ -n "$D" ] && echo "EP_DIR=$D" >> "$GITHUB_ENV"
       - name: Upload artifacts
         if: ${{ !inputs.dry_run && always() && env.EP_DIR != '' }}
         uses: actions/upload-artifact@v4
@@ -72,6 +76,7 @@ jobs:
             ${{ env.EP_DIR }}/*.json
             ${{ env.EP_DIR }}/*.txt
             ${{ env.EP_DIR }}/work/qa/**
+            ${{ env.EP_DIR }}/work/**/*.log
       - name: GitHub Release
         if: ${{ !inputs.dry_run }}
         env: { GH_TOKEN: "${{ github.token }}" }

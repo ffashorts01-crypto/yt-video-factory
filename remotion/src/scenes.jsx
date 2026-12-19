@@ -86,7 +86,7 @@ const Compare=({b,dur})=>{const f=useCurrentFrame(); const half=W/2;
   </AbsoluteFill>;};
 
 const Timeline=({b,dur})=>{const f=useCurrentFrame(); const a=b.from, z=b.to; const L=260, R=W-260, Y=640;
-  const p=interpolate(f,[6,Math.min(F(dur)-6,F(2.6))],[0,1],{...clamp,easing:Easing.inOut(Easing.cubic)}); const xr=L+(R-L)*p; const yr=Math.round(a+(z-a)*p);
+  const span=Math.max(1,z-a); const p=interpolate(f,[6,Math.max(7,Math.min(F(dur)-6,F(2.6)))],[0,1],{...clamp,easing:Easing.inOut(Easing.cubic)}); const xr=L+(R-L)*p; const yr=Math.round(a+(z-a)*p);
   return <AbsoluteFill style={{background:T.dark}}>
     {b.img&&<KenBurns img={b.img} dur={dur} dark={0.66} blur={2}/>}
     {b.title&&<div style={{position:'absolute',left:L,top:150,fontFamily:T.head,fontWeight:700,fontSize:96,color:T.ink,textTransform:'uppercase',opacity:fade(f,0)}}>{b.title}</div>}
@@ -94,7 +94,7 @@ const Timeline=({b,dur})=>{const f=useCurrentFrame(); const a=b.from, z=b.to; co
     <div style={{position:'absolute',left:L,top:Y,width:xr-L,height:14,background:'linear-gradient(90deg,#F2A23A,#C2362A)',borderRadius:7}}/>
     <div style={{position:'absolute',left:xr-26,top:Y-19,width:52,height:52,borderRadius:'50%',background:T.ink,border:'8px solid #C2362A'}}/>
     <div style={{position:'absolute',left:xr-160,top:Y-190,width:320,textAlign:'center',fontFamily:T.head,fontWeight:700,fontSize:120,color:T.acc,fontVariantNumeric:'tabular-nums'}}>{yr}</div>
-    {(b.marks||[]).map((m,i)=>{const mx=L+(R-L)*(m.y-a)/(z-a); const on=xr>=mx-2; const k=on?pop(f,Math.round(6+(F(2.6)-12)*(m.y-a)/(z-a)),12,180):0;
+    {(b.marks||[]).map((m,i)=>{const mx=L+(R-L)*(m.y-a)/span; const on=xr>=mx-2; const k=on?pop(f,Math.round(6+(F(2.6)-12)*(m.y-a)/span),12,180):0;
       return <div key={i} style={{position:'absolute',left:mx-240,top:Y+60,width:480,textAlign:'center',opacity:k,transform:'translateY('+(1-k)*40+'px)'}}>
         <div style={{width:6,height:60,background:T.acc,margin:'0 auto 14px'}}/>
         <div style={{fontFamily:T.head,fontWeight:700,fontSize:70,color:T.ink}}>{m.yl||m.y}</div>
