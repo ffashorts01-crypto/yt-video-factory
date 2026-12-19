@@ -152,10 +152,33 @@
       "publish_time": "17:00",
       "timezone": "Europe/Berlin",
       "cadence_days": 3,
-      "next_episode": 1,
-      "next_publish_date": null,
-      "last_scheduled_date": null,
-      "episodes": []
+      "next_episode": 2,
+      "next_publish_date": "2026-12-22",
+      "last_scheduled_date": "2026-12-19",
+      "episodes": [
+        {
+          "ep": 1,
+          "slug": "ep01_10_legend_re_deutsche_marken_der_80er_90",
+          "title": "10 legendäre deutsche Marken der 80er & 90er, die plötzlich verschwanden",
+          "url": null,
+          "publish_date": "2026-12-19",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "built",
+          "items": [
+            "Bauknecht Hausgeräte GmbH",
+            "Agfa-Gevaert AG",
+            "Telefunken",
+            "Grundig AG",
+            "Schlecker",
+            "Salamander AG",
+            "Hertie",
+            "Karstadt",
+            "Neckermann",
+            "Quelle Versandhaus AG"
+          ]
+        }
+      ]
     },
     "business_en": {
       "config": "business_en.json",
