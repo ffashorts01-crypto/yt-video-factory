@@ -244,11 +244,12 @@ def commons_discover_categories(core, max_cats=6):
         return []
     core_low = core.lower()
     found = []
+    bad_cat_re = re.compile(r'(surname|nachname|family|familie|graves?|grab|cemetery|friedhof|disambiguation|politicians?|actors?|people|persons?|biograph)', re.I)
     for pref in list(dict.fromkeys([core, core[0].upper() + core[1:]])):
         js = api_get(dict(action='query', format='json', list='allcategories', acprefix=pref, aclimit=15), retries=4)
         for c in (js.get('query') or {}).get('allcategories', []):
             cname = c.get('*', '') or c.get('category', '')
-            if not cname: continue
+            if not cname or bad_cat_re.search(cname): continue
             cl = cname.lower()
             if cl == core_low or cl.startswith(core_low + ' ') or cl.startswith(core_low + '-') or cl.startswith(core_low + '('):
                 found.append(cname)
@@ -777,9 +778,10 @@ def build_vl_prompt(item):
     return (
         f"Du prüfst Fotos für eine YouTube-Business-Dokumentation über das Unternehmen / die Marke: {item['name']} ({item.get('years','')}). "
         f"Erkennungsmerkmale: {item.get('vl_description','')}\n"
+        "Nutze die mitgelieferten Wikimedia-Dateinamen/Beschreibungen als Kontext, um historische Firmensitze, Filialen, Fabriken, Kataloge und Produkte dieser Marke korrekt zu erkennen (auch wenn kein großes Logo im Bild steht) — lehne aber klar unpassende Motive (z. B. Gräber, fremde Personen, zufällige Straßen ohne Bezug) ab.\n"
         "Für jedes Bild (in Reihenfolge, nummeriert ab 0) beurteile: "
-        "correct_subject (zeigt das Bild wirklich diese Firma, Marke, Filiale, Zentrale, Fabrik, ein ikonisches Produkt oder ein echtes historisches Schild/Logo dieses Unternehmens — KEIN fremdes Unternehmen, kein zufälliges Straßenbild, kein unzusammenhängendes Objekt), "
-        "framing_ok (brauchbarer Querformat-Bildausschnitt für ein 16:9-Video, Hauptmotiv klar erkennbar, nicht stark abgeschnitten), "
+        "correct_subject (zeigt das Bild wirklich diese Firma, Marke, Filiale, Zentrale, Fabrik, ein ikonisches Produkt oder ein echtes historisches Schild/Logo dieses Unternehmens — KEIN fremdes Unternehmen, kein Grab, kein zufälliges Straßenbild, kein unzusammenhängendes Objekt), "
+        "framing_ok (brauchbarer Bildausschnitt für ein 16:9-Video, Hauptmotiv klar erkennbar, nicht stark abgeschnitten), "
         "watermark (Stock-Wasserzeichen, eingeblendeter Copyright-Text, Datumsstempel, störender Rahmen), "
         "is_usable (echtes Foto oder hochwertiges historisches Produkt-/Schild-/Werbefoto — keine grobe Zeichnung, kein unleserlicher Text-Screenshot, kein leeres Diagramm), "
         "quality (1-5: Schärfe, Belichtung, dokumentarische Bildwirkung). Antworte nur JSON: "
@@ -789,8 +791,17 @@ def build_vl_prompt(item):
 def vl_check(car, items):
     if not items:
         return {}
-    content = [{'type': 'text', 'text': build_vl_prompt(car)}]
-    for local_i, (orig_idx, p_path) in enumerate(items):
+    prompt = build_vl_prompt(car)
+    if not is_car_channel():
+        meta_lines = []
+        for local_i, it in enumerate(items):
+            if len(it) >= 3 and it[2]:
+                meta_lines.append(f"Bild {local_i}: {it[2]}")
+        if meta_lines:
+            prompt = prompt + "\n\nWikimedia-Kontext zu den Bildern:\n" + "\n".join(meta_lines)
+    content = [{'type': 'text', 'text': prompt}]
+    for local_i, it in enumerate(items):
+        orig_idx, p_path = it[0], it[1]
         raw = Path(p_path).read_bytes()
         content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(raw).decode()}})
     try:
@@ -836,7 +847,7 @@ def stage_images(ep, cfg, per_car=9):
         a = commons_search(F, car['prefix'], rx, ex, car.get('commons_queries', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=allow_png)
         b = commons_cat(F, car['prefix'], rx if is_car_channel() else None, ex, car.get('commons_categories', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=allow_png)
         tot = sum(1 for c in F if c['car'] == car['prefix'])
-        target_pool = 12 if is_car_channel() else 24
+        target_pool = 12 if is_car_channel() else 18
         if tot < target_pool:
             # Auto-broaden search with cleaned core name and relaxed regex before giving up
             clean_name = re.sub(r'\([^)]*\)', '', car['name']).strip()
@@ -852,14 +863,9 @@ def stage_images(ep, cfg, per_car=9):
                     core,
                     f'{core} Filiale',
                     f'{core} Gebäude',
-                    f'{core} Zentrale',
-                    f'{core} Logo',
                     f'{core} Produkt',
-                    f'{core} store',
-                    f'{core} headquarters',
-                    clean_name,
                 ]))
-                c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q, min_w=800, ar_min=1.05, ar_max=2.4, allow_png=True)
+                c_add = commons_search(F, car['prefix'], loose_rx, ex, extra_q, min_w=800, ar_min=1.0, ar_max=2.4, allow_png=True)
                 if sum(1 for c in F if c['car'] == car['prefix']) < 16 and car.get('commons_categories'):
                     c_add += commons_cat(F, car['prefix'], None, ex, car.get('commons_categories', []), min_w=800, ar_min=1.05, ar_max=2.4, allow_png=True)
             tot = sum(1 for c in F if c['car'] == car['prefix'])
@@ -896,7 +902,7 @@ def stage_images(ep, cfg, per_car=9):
                 part.append((j, tp, sharp))
             if not part:
                 continue
-            res = vl_check(car, [(i, b[1]) for i, b in enumerate(part)])
+            res = vl_check(car, [(i, b[1], f"{cands[b[0]]['title']} — {cands[b[0]].get('desc','')[:100]}") for i, b in enumerate(part)])
             for i, (j, tp, sharp) in enumerate(part):
                 v = res.get(i, {})
                 if is_car_channel():
@@ -920,11 +926,9 @@ def stage_images(ep, cfg, per_car=9):
             # Rescue pass 2: broader Commons search (products, catalogue, logo, ads) with relaxed size filters, then VL-check only new files
             core = core_brand_name(car.get('short_name') or car['name'])
             seen = {c['title'] for c in scored}
-            extra_q = list(dict.fromkeys([core, f'{core} logo', f'{core} Werbung', f'{core} Katalog', f'{core} Gerät',
-                                          f'{core} Waschmaschine', f'{core} Kaufhaus', f'{core} Versand', f'{core} history',
-                                          f'{core} advertisement', f'{core} building', f'{core} sign'] + list(car.get('commons_queries', []))))
+            extra_q = list(dict.fromkeys([core, f'{core} Versand', f'{core} Kaufhaus', f'{core} Werbung', f'{core} Katalog', f'{core} building']))
             loose_rx = re.compile(re.escape(core), re.I) if len(core) >= 3 else None
-            commons_search(F, pre, loose_rx, None, extra_q, min_w=640, ar_min=1.0, ar_max=2.6, allow_png=True)
+            commons_search(F, pre, loose_rx, None, extra_q, min_w=550, ar_min=0.75, ar_max=2.6, allow_png=True)
             jdump(Ff, F)
             new_c = [c for c in F if c['car'] == pre and c['title'] not in seen][:48]
             print(pre, 'rescue broadened new candidates', len(new_c), flush=True)
@@ -943,7 +947,7 @@ def stage_images(ep, cfg, per_car=9):
                         tp.unlink(missing_ok=True); continue
                     part.append((c, tp, sharp))
                 if not part: continue
-                res = vl_check(car, [(i, b[1]) for i, b in enumerate(part)])
+                res = vl_check(car, [(i, b[1], f"{b[0]['title']} — {b[0].get('desc','')[:100]}") for i, b in enumerate(part)])
                 for i, (c0, tp, sharp) in enumerate(part):
                     v = res.get(i, {})
                     ok = bool(v.get('correct_subject') and not v.get('watermark'))
