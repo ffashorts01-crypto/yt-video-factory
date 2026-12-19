@@ -1734,7 +1734,7 @@ for i in $(seq 0 {n-1}); do
   if [ -s "$out" ] && ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$out" | grep -qx "$((e-s+1))"; then echo "skip $i"; continue; fi
   echo "chunk $i frames $s-$e start $(date +%T)"
   BROWSER_ARG=""; [ -n "${{CHROME_PATH:-}}" ] && BROWSER_ARG="--browser-executable=$CHROME_PATH"
-  npx remotion render "$EP/work/bundle" Episode "$out" --props="$EP/episode.json" --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={os.environ.get('RENDER_CONCURRENCY', cfg.get('concurrency', 6))} $BROWSER_ARG > "$EP/work/chunks/chunk_$(printf %02d $i).log" 2>&1
+  npx remotion render "$EP/work/bundle" Episode "$out" --props="$EP/episode.json" --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={min(int(os.environ.get('RENDER_CONCURRENCY', cfg.get('concurrency', 6))), max(1, os.cpu_count() or 2))} $BROWSER_ARG > "$EP/work/chunks/chunk_$(printf %02d $i).log" 2>&1
   rc=$?
   echo "chunk $i exit $rc end $(date +%T)"
   if [ "$rc" -ne 0 ]; then

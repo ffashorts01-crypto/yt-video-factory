@@ -26,7 +26,7 @@ jobs:
     env:
       RADAR_QWEN_API_KEY: ${{ secrets.RADAR_QWEN_API_KEY }}
       LUNEAN_API_KEY: ${{ secrets.LUNEAN_API_KEY }}
-      RENDER_CONCURRENCY: "4"
+      RENDER_CONCURRENCY: "2"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
