@@ -162,6 +162,7 @@ def main():
         times, newt, ratio, src, raw_s, comp_s = compress(wd, sw, sent_first, 1.0)
         tempo = float(tempo_cfg.get(s['id'], tempo_cfg.get('default', 1.0)))
         out_mp3 = ep / 'audio' / (s['id'] + '.mp3'); out_wav = wd / 'vo.wav'
+        out_mp3.parent.mkdir(parents=True, exist_ok=True)
         af = f'atempo={tempo:.4f},' if abs(tempo - 1) > 1e-3 else ''
         subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(wd / 'vo_compact.wav'), '-af', af + 'aresample=48000', '-ac', '2', str(out_wav)], check=True)
         subprocess.run(['ffmpeg', '-y', '-v', 'error', '-i', str(out_wav), '-c:a', 'libmp3lame', '-b:a', '192k', str(out_mp3)], check=True)
