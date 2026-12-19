@@ -559,11 +559,11 @@ def stage_research(ep, cfg):
         while p in prefs: p += 'x'
         prefs.add(p); c['prefix'] = p
     heal_rejected = set()
-    for attempt in range(5):
+    for attempt in range(8):
         chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_factcheck_prompt(res)}], model='qwen-max', temperature=0.2)
         res['corrections'] = chk.get('corrections', []) if isinstance(chk, dict) else chk
         res['wrong_topic'] = chk.get('wrong_topic', []) if isinstance(chk, dict) else []
-        if not res['wrong_topic'] or attempt == 4:
+        if not res['wrong_topic'] or attempt == 7:
             break
         print(f'  research auto-heal pass {attempt+1}: replacing {len(res["wrong_topic"])} flagged item(s)', flush=True)
         bad_ranks = {int(w['rank']) for w in res['wrong_topic'] if str(w.get('rank', '')).isdigit()}
@@ -574,9 +574,10 @@ def stage_research(ep, cfg):
             f'{json.dumps(res["wrong_topic"], ensure_ascii=False)}\n'
             f'Bereits belegte Einträge (NICHT wiederholen): {json.dumps(keep_names, ensure_ascii=False)}\n'
             f'Bereits abgelehnte Marken (NICHT wieder vorschlagen): {json.dumps(sorted(heal_rejected), ensure_ascii=False)}\n'
-            'Liefere für JEDEN fehlerhaften rank 4 alternative, 100% passende, SEHR bekannte Ersatz-Marken mit eigenem '
-            'de.wikipedia-Unternehmensartikel und starker Wikimedia-Commons-Fotoabdeckung (beste zuerst).\n'
-            'JSON: {"replacements": [{"rank": 6, "names": ["...", "...", "...", "..."]}]}'
+            'Liefere für JEDEN fehlerhaften rank 6 alternative, 100% zur genannten Ära/Dekade passende, SEHR bekannte '
+            'Ersatz-Marken (bei 80er/90er zwingend schon in den 1980ern/1990ern groß gewesen; KEINE 2000er-Startups und '
+            'KEINE Nischen-/Fantasienamen) mit eigenem de.wikipedia-Unternehmensartikel und vielen Fotos auf Wikimedia Commons.\n'
+            'JSON: {"replacements": [{"rank": 6, "names": ["...", "...", "...", "...", "...", "..."]}]}'
         )
         rep = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': rep_prompt}], model='qwen-max', temperature=0.4)
         cand = {}
