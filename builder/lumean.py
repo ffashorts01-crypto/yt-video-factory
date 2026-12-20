@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+import random
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -158,17 +159,64 @@ class LumeanClient:
 
     def _request(self, method: str, path: str, **kwargs) -> Any:
         url = f"{self.base_url}{path}"
-        headers = _headers()
+        base_headers = _headers()
         # Allow caller to override/extend headers except we never echo key
         extra = kwargs.pop("headers", None)
         if extra:
-            headers.update(extra)
-        with httpx.Client(timeout=self.timeout) as client:
-            r = client.request(method, url, headers=headers, **kwargs)
-        _raise_for_response(r)
-        if r.status_code == 204 or not r.content:
-            return None
-        return _unwrap(r.json())
+            base_headers.update(extra)
+        max_rate_retries = int(os.environ.get("LUMEAN_RATE_RETRIES", "30"))
+        max_transient_retries = 6
+        rate_attempt = 0
+        transient_attempt = 0
+        while True:
+            try:
+                with httpx.Client(timeout=self.timeout) as client:
+                    r = client.request(method, url, headers=dict(base_headers), **kwargs)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                transient_attempt += 1
+                if transient_attempt > max_transient_retries:
+                    raise LumeanError(f"Lumean network error after {max_transient_retries} retries: {exc}") from exc
+                wait = min(45.0, 3.0 * (2 ** (transient_attempt - 1))) + random.uniform(0.5, 2.5)
+                print(f"[lumean] {type(exc).__name__} on {method} {path}, retrying in {wait:.1f}s ({transient_attempt}/{max_transient_retries})...", flush=True)
+                time.sleep(wait)
+                continue
+
+            if r.status_code == 429:
+                rate_attempt += 1
+                if rate_attempt > max_rate_retries:
+                    _raise_for_response(r)
+                retry_after = None
+                ra = r.headers.get("Retry-After")
+                if ra:
+                    try:
+                        retry_after = float(ra)
+                    except ValueError:
+                        pass
+                try:
+                    body = r.json()
+                    if isinstance(body, dict) and body.get("retry_after") is not None:
+                        retry_after = float(body["retry_after"])
+                except Exception:
+                    pass
+                base_wait = max(18.0, min(60.0, retry_after or (20.0 + 4.0 * rate_attempt)))
+                wait = base_wait + random.uniform(2.0, 10.0)
+                print(f"[lumean] HTTP 429 on {method} {path} (concurrency/rate limit), waiting {wait:.1f}s ({rate_attempt}/{max_rate_retries})...", flush=True)
+                time.sleep(wait)
+                continue
+
+            if r.status_code in (500, 502, 503, 504):
+                transient_attempt += 1
+                if transient_attempt > max_transient_retries:
+                    _raise_for_response(r)
+                wait = min(45.0, 3.0 * (2 ** (transient_attempt - 1))) + random.uniform(0.5, 2.5)
+                print(f"[lumean] HTTP {r.status_code} on {method} {path}, retrying in {wait:.1f}s ({transient_attempt}/{max_transient_retries})...", flush=True)
+                time.sleep(wait)
+                continue
+
+            _raise_for_response(r)
+            if r.status_code == 204 or not r.content:
+                return None
+            return _unwrap(r.json())
 
     # --- Voices ---
 

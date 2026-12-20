@@ -527,6 +527,15 @@ def _clean_candidate_list(raw_list, exclude_keys):
         out.append(s)
     return out
 
+def _topic_status_mode(topic_text):
+    """Classify business episode topic into status mode so prompts & filters match the actual topic."""
+    t = str(topic_text or '').lower()
+    if re.search(r'(weltmarktführer|hidden\s*champion|marktführer|mittelstand|geheime\s+.*führer|erfolgreich)', t):
+        return 'active_champions'
+    if re.search(r'(pleite|insolvenz|bankrott|milliarden\s+verbrannt|kollaps|verschwunden|untergegangen|ausgestorben|geschlossen|aufgelöst|defunct|bankrupt|collapsed|vanished|disappeared)', t):
+        return 'defunct_strict'
+    return 'legacy_or_mixed'
+
 def generate_candidate_pool(cfg, prev, sysmsg, exclude_names, count=28, need_header=True, batch_num=1, retry_note=''):
     """Step A: Ask Qwen for a large pool of 24-28 candidate items up front (and episode framing on batch 1)."""
     n_items = items_count()
@@ -536,6 +545,7 @@ def generate_candidate_pool(cfg, prev, sysmsg, exclude_names, count=28, need_hea
         'Wähle ein frisches Top-10-Thema (z. B. Kult-Cabrios, Kult-Kleinwagen, Kult-Geländewagen der 80er & 90er)'
         if is_car_channel() else f'Wähle ein starkes Top-{n_items}-Thema passend zur Nische: {niche}'
     )
+    status_mode = _topic_status_mode(topic_hint) if not is_car_channel() else 'car'
     # Only inject channel topic-selection rules when inventing a topic; avoid distracting Qwen when a specific episode topic is given
     extra_rules = CHANNEL.get('topic_prompt_rules', '') if not has_fixed_topic else ''
     rules_block = ('\n' + extra_rules + '\n') if extra_rules else ''
@@ -549,9 +559,8 @@ def generate_candidate_pool(cfg, prev, sysmsg, exclude_names, count=28, need_hea
             f'\nWICHTIG — NACHFÜLL-RUNDE {batch_num}: Liefere exakt {count} KOMPLETT NEUE, noch NICHT in der Ausschlussliste genannte Namen! '
             'Wiederhole KEINEN einzigen ausgeschlossenen Namen und brich die Liste NICHT nach wenigen Einträgen ab. '
             + (
-                'Denke systematisch über ALLE Branchen und Jahrzehnte (1950er–2020er) hinweg: Bau & Immobilien, Banken & Finanzen, '
-                'Handel & Warenhäuser, Industrie & Werften, Energie & Solar, Medien & Telekommunikation, Elektronik & IT, '
-                'Luftfahrt & Touristik, Mode & Textil, Maschinenbau & Chemie.'
+                f'Bleibe STRIKT im exakten Thema "{topic_hint}" — nenne KEINE fachfremden Branchen und erfinde KEINE generischen Orts- oder VEB-Namen! '
+                'Liefere ausschließlich echte, bekannte Unternehmen mit eigenem Wikipedia-Artikel und vielen Fotos auf Wikimedia Commons.'
                 if not is_car_channel() else
                 'Denke systematisch über alle Hersteller (Deutschland, Italien, Frankreich, Japan, Großbritannien, Schweden, USA) hinweg.'
             )
@@ -576,15 +585,38 @@ JSON: {{{header_json}"candidates": ["Marke Modell 1", "Marke Modell 2", ...]}}""
             '"topic": "...", "title": "klickstarker seriöser Doku-Titel max 80 Zeichen", "category_word": "z. B. Marke", "plural": "z. B. Marken", "era_badge": "max 14 Zeichen, z. B. 80er & 90er", '
             if need_header else ''
         )
+        if status_mode == 'active_champions':
+            status_rules = (
+                '- STATUS (Weltmarktführer / Hidden Champions): NUR reale, AKTIVE und erfolgreiche deutsche/DACH Weltmarktführer & Mittelstands-Champions '
+                '(vor allem B2B, Maschinenbau, Optik, Medizintechnik, Sensorik, Werkzeuge, Spezialindustrie — z. B. Würth, Kärcher, Stihl, Trumpf, Festo, '
+                'Rational, Krones, Jungheinrich, KUKA, Sartorius, Gerresheimer, Carl Zeiss, Heraeus, Drägerwerk, B. Braun, Heidelberger Druckmaschinen, '
+                'Koenig & Bauer, Herrenknecht, Putzmeister, Grohe, Sennheiser, Rohde & Schwarz, Sick AG, Knorr-Bremse, Voith, Claas, Liebherr, Rittal, Wago, Phoenix Contact, Enercon).\n'
+                '- STRIKT VERBOTEN bei Hidden-Champions-Themen: insolvente/verschwundene Firmen sowie weltbekannte Endkunden-Riesen wie VW, BMW, Mercedes, Deutsche Telekom, Deutsche Bahn, Aldi, Lidl.'
+            )
+        elif status_mode == 'defunct_strict':
+            status_rules = (
+                '- STATUS (Pleiten / verschwundene Marken & Ketten): NUR Unternehmen/Ketten mit real dokumentierter Insolvenz, Schließung, Zerschlagung, '
+                'Übernahme mit Markenverschwinden oder wirtschaftlichem Kollaps (z. B. bei Pleiten: Wirecard, Philipp Holzmann, Kirch-Gruppe, Signa Holding, '
+                'Herstatt-Bank, CargoLifter, Bremer Vulkan, SolarWorld, Qimonda, BenQ Mobile, Air Berlin, Arcandor, Praktiker, Borgward, AEG, Thomas Cook; '
+                'bei verschwundenen Supermarkt-/Kaufhausketten: Horten, Wertheim, Warenhaus Tietz, Kaufhalle, Plus Warenhandelsgesellschaft, Real (SB-Warenhaus), '
+                'Kaiser\x27s Tengelmann, Minimal (Supermarkt), Extra (Supermarkt), Bolle, Allkauf, Wertkauf, Coop AG, Spar (Deutschland), Massa, Plaza, Ihr Platz, Bilka — natürlich NUR sofern NICHT in der Ausschlussliste!).\n'
+                '- STRIKT VERBOTEN bei Pleite-/Verschwunden-Themen: heute noch aktiv erfolgreiche, regulär laufende Ketten/Konzerne (NIEMALS Aldi, Lidl, Edeka, Rewe, Media Markt, Saturn, Fielmann, Siemens, Opel, Bosch, VW, BMW, DM, Rossmann, Netto Marken-Discount!).'
+            )
+        else:
+            status_rules = (
+                '- STATUS (Legendäre / historische Marken & Technik-Pioniere): Wähle bekannte deutsche/DACH Traditionsmarken, die exakt zur Branche und Epoche des Themas passen — '
+                'SOWOHL heute verschwundene/insolvente/verkaufte Legenden (z. B. Grundig, Telefunken, AEG, Dual, Loewe Technology, Blaupunkt, Nixdorf Computer, Nordmende, Saba, Metz, '
+                'Schaub-Lorenz, Graetz, Rollei, Voigtländer, Revox, Uher, Agfa, Braun, Osram, Qimonda, SolarWorld, BenQ Mobile) ALS AUCH historische Pioniere, die ihre einstige Weltmarktführerschaft verloren oder übernommen/umstrukturiert wurden '
+                '(natürlich NUR sofern NICHT in der Ausschlussliste!).'
+            )
         prompt = f"""Bisherige Folgen (NICHT wiederholen): {prev_block}
 VERBOTENE / BEREITS GEPRÜFTE NAMEN (KEINEN davon nennen): {excl_block}
 {rules_block}
 Folge {cfg['ep']}. Exaktes Thema: {topic_hint}{refill_block}
-Liefere einen breiten Pool von exakt {count} verschiedenen, bekannten, historisch belegten Unternehmen/Marken/Handelsketten, die zu 100% EXAKT zum Thema, zu Land/Region, Epoche und Status passen:
+Liefere einen breiten Pool von exakt {count} verschiedenen, bekannten, historisch belegten Unternehmen/Marken/Handelsketten, die zu 100% EXAKT zum Thema, zu Land/Region, Branche, Epoche und Status passen:
 - Bei deutschen Themen NUR wirklich in Deutschland (oder DACH, falls passend) gegründete/ansässige Unternehmen (NIEMALS ausländische Firmen wie Sanyo, Kronenbourg, JET, C&A, Nokia, Kodak, Blockbuster, Enron, Lehman Brothers).
-- Bei Themen über "Pleiten / Insolvenzen / Bankrott / Milliarden verbrannt / verschwundene Marken": NUR Unternehmen mit real dokumentierter Insolvenz, Pleite, Zerschlagung oder wirtschaftlichem Kollaps (z. B. Wirecard, Philipp Holzmann, Kirch-Gruppe, Signa Holding, Herstatt-Bank, CargoLifter, Bremer Vulkan, SolarWorld, Qimonda, BenQ Mobile, Air Berlin, Arcandor, Praktiker, Borgward, AEG, Thomas Cook, Galeria Karstadt Kaufhof — natürlich NUR sofern NICHT in der Ausschlussliste!).
-- STRIKT VERBOTEN bei Pleite-/Verschwunden-Themen: aktive, regulär erfolgreiche oder nicht insolvente Konzerne/Ketten (NIEMALS Aldi, Lidl, Edeka, Rewe, Media Markt, Saturn, Fielmann, Siemens, Opel, Bosch, VW, BMW, DM, Rossmann, Plus, Real, Vapiano, Eduscho!).
-- Verwende IMMER den offiziellen, eindeutigen Unternehmensnamen, genau wie der Artikel auf de.wikipedia.org heißt (z. B. "Philipp Holzmann" statt "Holzmann", "Kirch-Gruppe" statt "Kirch", "Signa Holding" statt "Signa", "Herstatt-Bank" statt "Herstatt", "Loewe Technology" statt "Loewe" — NIEMALS mehrdeutige Nachnamen wie "Holzmann" oder "Lehmann").
+{status_rules}
+- Verwende IMMER den offiziellen, eindeutigen Unternehmensnamen, genau wie der Artikel auf de.wikipedia.org heißt (z. B. "Philipp Holzmann" statt "Holzmann", "Kirch-Gruppe" statt "Kirch", "Signa Holding" statt "Signa", "Herstatt-Bank" statt "Herstatt", "Loewe Technology" statt "Loewe", "Plus Warenhandelsgesellschaft" statt "Plus" — NIEMALS mehrdeutige Nachnamen).
 - Jedes Unternehmen muss einen eigenen deutschsprachigen Wikipedia-Artikel und viele echte Wikimedia-Commons-Fotos (Zentrale, Filialen, Werke, Produkte, Logos/Schilder) haben.
 Sortiere grob nach Bekanntheit und historischer Bedeutung (bekannteste zuerst). Das Array "candidates" MUSS exakt {count} NEUE Einträge enthalten.
 JSON: {{{header_json}"candidates": ["Unternehmen 1", "Unternehmen 2", ...]}}"""
@@ -603,12 +635,36 @@ def filter_candidates_by_topic(topic, title, cands, sysmsg):
             '3) Ist es kein Duplikat eines anderen Modells in der Liste?\n'
         )
     else:
+        status_mode = _topic_status_mode(f'{topic} {title}')
+        if status_mode == 'active_champions':
+            status_criterion = (
+                '3) Passt der Status zum Thema Weltmarktführer / Hidden Champions: Ist es ein REALES, AKTIVES (heute existierendes) deutsches/DACH Unternehmen, '
+                'das in seiner Nische weltweit führend oder hochbedeutend ist (B2B, Technik, Industrie, Spezialmaschinen, Medizintechnik, Optik, Werkzeuge usw.)? '
+                'Aktive erfolgreiche Unternehmen sind hier ERWÜNSCHT! ABLEHNEN dagegen: insolvente/verschwundene Firmen sowie überbekannte Alltagskonzerne wie Deutsche Bahn, Deutsche Telekom, Aldi, Lidl, VW.\n'
+            )
+        elif status_mode == 'defunct_strict':
+            status_criterion = (
+                '3) Passt der Status zum Thema (verschwunden / Pleite / untergegangen): Ist das ursprüngliche Unternehmen/die Handelskette insolvent, geschlossen, zerschlagen, '
+                'übernommen/umgeflaggt oder aus dem deutschen Alltag verschwunden? Traditionsmarken & verschwundene Ketten wie Grundig, Telefunken, Quelle, Neckermann, Karstadt, Hertie, '
+                'Horten, Wertheim, Warenhaus Tietz, Kaufhalle, Plus (Plus Warenhandelsgesellschaft, 2009 verschwunden), Real (SB-Warenhaus, 2024 geschlossen), Kaiser\x27s Tengelmann, Minimal, '
+                'Extra, Bolle, Allkauf, Wertkauf, Coop AG, Spar Deutschland, Praktiker, Schlecker, Air Berlin, Borgward, Wirecard, Philipp Holzmann, CargoLifter, SolarWorld, Qimonda, Arcandor '
+                'sind OK — auch wenn der Markenname später verkauft/lizenziert oder Filialen übernommen wurden! '
+                'Streng ABLEHNEN: heute noch regulär unter eigenem Namen aktiv erfolgreiche Ketten/Konzerne (z. B. Aldi, Lidl, Edeka, Rewe, MediaMarkt, Siemens, Opel, Fielmann, Netto Marken-Discount).\n'
+            )
+        else:
+            status_criterion = (
+                '3) Passt der Status & die Branche zum Thema: Ist es eine echte, bekannte deutsche/DACH Traditionsmarke aus der im Thema genannten Branche '
+                '(z. B. Technik/Elektronik/Industrie/Mode), die einst prägend oder weltmarktführend war? '
+                'SOWOHL verschwundene/insolvente/verkaufte Marken (AEG, Grundig, Telefunken, Dual, Loewe, Blaupunkt, Nixdorf, Nordmende, Saba, Metz, Rollei, Voigtländer, Revox, Uher, Agfa, Braun, Osram, Qimonda, SolarWorld, BenQ Mobile) '
+                'ALS AUCH historische Legenden, deren Markenname heute unter neuen Eigentümern oder in einer Nische weiterlebt, sind OK! '
+                'ABLEHNEN nur: völlig falsche Branche, nicht aus DACH, oder obskurer/erfundener Name.\n'
+            )
         criteria = (
             'Prüfe streng JEDE Marke / JEDES Unternehmen aus der Liste:\n'
-            '1) Passt es zu 100% zum Land/zur Region des Themas (bei deutschen Marken: ursprünglich in Deutschland gegründet — KEINE ausländischen Marken wie Sanyo, Kronenbourg, JET, C&A, Nokia, Kodak)?\n'
-            '2) Passt es zu 100% zur Epoche des Themas (z. B. 80er & 90er)?\n'
-            '3) Passt der Status zum Thema (bei "verschwunden / Pleite / untergegangen": ursprüngliches Unternehmen insolvent, geschlossen oder aus dem Alltag verschwunden — Traditionsmarken wie Grundig, Telefunken, Quelle, Neckermann, Karstadt, Hertie, Salamander, Loewe, Agfa, Praktiker, Schlecker, Tengelmann, Bauknecht, Air Berlin, Borgward sind OK, auch wenn der Markenname später verkauft/lizenziert wurde; aber aktiv erfolgreiche Unternehmen wie Opel, Lidl, Aldi, Fielmann, Vapiano, MediaMarkt, Siemens streng ABLEHNEN)?\n'
-            '4) Ist es ein bekanntes reales Unternehmen (kein obskurer/erfundener Name) und kein Duplikat in der Liste?\n'
+            '1) Passt es zu 100% zum Land/zur Region des Themas (bei deutschen Marken: ursprünglich in Deutschland/DACH gegründet — KEINE ausländischen Marken wie Sanyo, Kronenbourg, JET, C&A, Nokia, Kodak)?\n'
+            '2) Passt es zur Branche und Epoche des Themas?\n'
+            + status_criterion +
+            '4) Ist es ein bekanntes reales Unternehmen (kein obskurer/erfundener Name wie "VEB Mikroelektronik <Stadt>") und kein Duplikat in der Liste?\n'
         )
     chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
         f'Thema: "{title}" ({topic}).\n'

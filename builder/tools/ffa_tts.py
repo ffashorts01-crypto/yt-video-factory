@@ -147,7 +147,8 @@ def main():
         wd = ep / 'tts' / s['id']; wd.mkdir(parents=True, exist_ok=True)
         text = '\n\n'.join(' '.join(v for d, v in tokens(sent)) for sent in s['text'])
         return s['id'], order(c, tid, text, wd, 'FFA ' + s['id'])
-    with cf.ThreadPoolExecutor(4) as ex:
+    workers = max(1, int(os.environ.get('TTS_WORKERS', '2')))
+    with cf.ThreadPoolExecutor(workers) as ex:
         for sid, m in ex.map(do, segs): print('tts', sid, 'order', m['order_id'], 'secs', m.get('secs'), flush=True)
     for s in segs:
         wd = ep / 'tts' / s['id']
