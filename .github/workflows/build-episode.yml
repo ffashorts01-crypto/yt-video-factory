@@ -20,13 +20,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 180
     env:
       RADAR_QWEN_API_KEY: ${{ secrets.RADAR_QWEN_API_KEY }}
       LUNEAN_API_KEY: ${{ secrets.LUNEAN_API_KEY }}
-      RENDER_CONCURRENCY: "2"
+    outputs:
+      ep: ${{ steps.args.outputs.ep }}
+      date: ${{ steps.args.outputs.date }}
+      lang: ${{ steps.args.outputs.lang }}
+      ep_dir: ${{ steps.epdir.outputs.ep_dir }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,7 +42,7 @@ jobs:
       - name: Dependencies
         run: |
           pip install -r builder/requirements.txt
-          cd remotion && npm ci && npx remotion browser ensure
+          cd remotion && npm ci
       - name: Resolve inputs
         id: args
         run: |
@@ -53,22 +57,131 @@ jobs:
           PY
       - name: Dry run
         run: python3 builder/qwen_ep_builder.py --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" --dry-run
-      - name: Build episode
+      - name: Prepare episode (research → bundle)
         if: ${{ !inputs.dry_run }}
         run: |
           DATE_ARG=""; [ -n "${{ steps.args.outputs.date }}" ] && DATE_ARG="--publish-date ${{ steps.args.outputs.date }}"
-          python3 builder/qwen_ep_builder.py all --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" \
+          python3 builder/qwen_ep_builder.py prepare --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" \
             --ep "${{ steps.args.outputs.ep }}" --topic "${{ inputs.topic }}" --publish-time "${{ inputs.publish_time }}" $DATE_ARG
       - name: Resolve episode dir
+        id: epdir
         if: ${{ !inputs.dry_run && always() }}
         run: |
           D=$(ls -d episodes/${{ inputs.channel }}/ep$(printf %02d ${{ steps.args.outputs.ep }})_* 2>/dev/null | head -1 || true)
-          [ -n "$D" ] && echo "EP_DIR=$D" >> "$GITHUB_ENV"
-      - name: Upload artifacts
-        if: ${{ !inputs.dry_run && always() && env.EP_DIR != '' }}
+          [ -n "$D" ] && echo "EP_DIR=$D" >> "$GITHUB_ENV" && echo "ep_dir=$D" >> "$GITHUB_OUTPUT"
+      - name: Upload prepared episode
+        if: ${{ !inputs.dry_run && env.EP_DIR != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.channel }}-ep${{ steps.args.outputs.ep }}-${{ steps.args.outputs.lang }}
+          name: prepared-${{ github.run_id }}
+          retention-days: 1
+          include-hidden-files: true
+          path: ${{ env.EP_DIR }}
+      - name: Upload prepare logs on failure
+        if: ${{ !inputs.dry_run && failure() && env.EP_DIR != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: prepare-logs-${{ github.run_id }}
+          retention-days: 7
+          path: |
+            ${{ env.EP_DIR }}/*.json
+            ${{ env.EP_DIR }}/work/**/*.log
+
+  render:
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk:
+          - { start: 0, end: 1 }
+          - { start: 2, end: 3 }
+          - { start: 4, end: 5 }
+          - { start: 6, end: 7 }
+          - { start: 8, end: 9 }
+          - { start: 10, end: 99 }
+    env:
+      RENDER_CONCURRENCY: "2"
+      EP_DIR: ${{ needs.prepare.outputs.ep_dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: builder/requirements.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: npm, cache-dependency-path: remotion/package-lock.json }
+      - name: FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto fonts-noto-cjk
+      - name: Dependencies
+        run: |
+          pip install -r builder/requirements.txt
+          cd remotion && npm ci && npx remotion browser ensure
+      - uses: actions/download-artifact@v4
+        with:
+          name: prepared-${{ github.run_id }}
+          path: ${{ needs.prepare.outputs.ep_dir }}
+      - name: Render chunks ${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
+        env:
+          CHUNK_START: ${{ matrix.chunk.start }}
+          CHUNK_END: ${{ matrix.chunk.end }}
+        run: |
+          DATE_ARG=""; [ -n "${{ needs.prepare.outputs.date }}" ] && DATE_ARG="--publish-date ${{ needs.prepare.outputs.date }}"
+          python3 builder/qwen_ep_builder.py render \
+            --channel "${{ inputs.channel }}" --language "${{ needs.prepare.outputs.lang }}" --ep "${{ needs.prepare.outputs.ep }}" --topic "${{ inputs.topic }}" --publish-time "${{ inputs.publish_time }}" $DATE_ARG
+      - name: Upload chunks
+        uses: actions/upload-artifact@v4
+        with:
+          name: chunks-${{ github.run_id }}-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
+          retention-days: 1
+          if-no-files-found: ignore
+          path: ${{ needs.prepare.outputs.ep_dir }}/work/chunks/chunk_*.mp4
+      - name: Upload render logs on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-logs-${{ github.run_id }}-${{ matrix.chunk.start }}
+          retention-days: 7
+          path: ${{ needs.prepare.outputs.ep_dir }}/work/chunks/*.log
+
+  finalize:
+    needs: [prepare, render]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      RADAR_QWEN_API_KEY: ${{ secrets.RADAR_QWEN_API_KEY }}
+      EP_DIR: ${{ needs.prepare.outputs.ep_dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: builder/requirements.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: npm, cache-dependency-path: remotion/package-lock.json }
+      - name: FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto fonts-noto-cjk
+      - name: Dependencies
+        run: pip install -r builder/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: prepared-${{ github.run_id }}
+          path: ${{ needs.prepare.outputs.ep_dir }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunks-${{ github.run_id }}-*
+          merge-multiple: true
+          path: ${{ needs.prepare.outputs.ep_dir }}/work/chunks/
+      - name: Finalize (master, thumb, meta, qa)
+        run: |
+          ls -la "$EP_DIR/work/chunks/"
+          DATE_ARG=""; [ -n "${{ needs.prepare.outputs.date }}" ] && DATE_ARG="--publish-date ${{ needs.prepare.outputs.date }}"
+          python3 builder/qwen_ep_builder.py finalize \
+            --channel "${{ inputs.channel }}" --language "${{ needs.prepare.outputs.lang }}" --ep "${{ needs.prepare.outputs.ep }}" --topic "${{ inputs.topic }}" --publish-time "${{ inputs.publish_time }}" $DATE_ARG
+      - name: Upload artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.channel }}-ep${{ needs.prepare.outputs.ep }}-${{ needs.prepare.outputs.lang }}
           retention-days: 14
           path: |
             ${{ env.EP_DIR }}/*.mp4
@@ -78,13 +191,12 @@ jobs:
             ${{ env.EP_DIR }}/work/qa/**
             ${{ env.EP_DIR }}/work/**/*.log
       - name: GitHub Release
-        if: ${{ !inputs.dry_run }}
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          TAG="${{ inputs.channel }}-ep${{ steps.args.outputs.ep }}-${{ steps.args.outputs.lang }}-${{ github.run_number }}"
+          TAG="${{ inputs.channel }}-ep${{ needs.prepare.outputs.ep }}-${{ needs.prepare.outputs.lang }}-${{ github.run_number }}"
           gh release create "$TAG" --title "$TAG" --notes "${{ inputs.topic }}" "$EP_DIR"/*.mp4 "$EP_DIR"/thumbnail_ep*.png "$EP_DIR"/youtube_metadata.json "$EP_DIR"/description_yt.txt
       - name: Upload to YouTube
-        if: ${{ !inputs.dry_run && inputs.upload_to_youtube }}
+        if: ${{ inputs.upload_to_youtube }}
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
@@ -94,10 +206,9 @@ jobs:
           YT_REFRESH_TOKEN_BUSINESS_EN: ${{ secrets.YT_REFRESH_TOKEN_BUSINESS_EN }}
         run: python3 builder/youtube_upload.py --channel "${{ inputs.channel }}" --ep-dir "$EP_DIR"
       - name: Update registry
-        if: ${{ !inputs.dry_run }}
         run: |
           python3 builder/registry_update.py --channel "${{ inputs.channel }}" --ep-dir "$EP_DIR"
           git config user.name "yt-factory-bot"; git config user.email "actions@users.noreply.github.com"
           git add channels/registry.json
-          git diff --cached --quiet || git commit -m "registry: ${{ inputs.channel }} ep${{ steps.args.outputs.ep }} (${{ steps.args.outputs.lang }})"
+          git diff --cached --quiet || git commit -m "registry: ${{ inputs.channel }} ep${{ needs.prepare.outputs.ep }} (${{ needs.prepare.outputs.lang }})"
           git pull --rebase && git push

@@ -1712,9 +1712,11 @@ def stage_preflight(ep, cfg):
     print(f'PREFLIGHT PASSED: {n_expected}/{n_expected} items verified, >={min_p} photos each, 0 cross-item mismatches, all public assets, thumb & meta configs ready')
 
 # ---------------------------------------------------------------- 7 render
-def stage_render(ep, cfg):
+def stage_bundle(ep, cfg):
     C = ep / 'work/chunks'; C.mkdir(parents=True, exist_ok=True)
     jdump(C / 'bounds.json', seg_bounds(ep))
+    if (ep / 'work/bundle/index.html').exists() and os.environ.get('FORCE_BUNDLE') != '1':
+        print('bundle exists, skip', flush=True); return
     bundle_log = ep / 'work/bundle.log'
     with open(bundle_log, 'w') as bf:
         rb = subprocess.run(['npx', 'remotion', 'bundle', 'src/index.jsx', '--public-dir', str(ep / 'public'), '--out-dir', str(ep / 'work/bundle')],
@@ -1723,19 +1725,30 @@ def stage_render(ep, cfg):
         print('=== REMOTION BUNDLE FAILED ===', flush=True)
         print(bundle_log.read_text(errors='replace')[-4000:], flush=True)
         raise SystemExit(f'remotion bundle failed with exit code {rb.returncode}')
-    n = len(seg_bounds(ep)) - 1
+
+def stage_render(ep, cfg):
+    C = ep / 'work/chunks'; C.mkdir(parents=True, exist_ok=True)
+    if not (C / 'bounds.json').exists() or not (ep / 'work/bundle/index.html').exists():
+        stage_bundle(ep, cfg)
+    n = len(jload(C / 'bounds.json')) - 1
+    cs = max(0, int(os.environ.get('CHUNK_START') or 0))
+    ce = min(n - 1, int(os.environ.get('CHUNK_END') or (n - 1)))
+    conc = min(int(os.environ.get('RENDER_CONCURRENCY', cfg.get('concurrency', 6))), max(1, os.cpu_count() or 2))
+    print(f'render chunks {cs}..{ce} of 0..{n-1}, concurrency {conc}', flush=True)
+    if cs > ce:
+        print('no chunks in range, nothing to do', flush=True); return
     script = f'''#!/bin/bash
 EP="{ep}"
 cd "{REMOTION}"
 arr=($(python3 -c "import json;print(' '.join(map(str,json.load(open('$EP/work/chunks/bounds.json')))))"))
-for i in $(seq 0 {n-1}); do
+for i in $(seq {cs} {ce}); do
   s=${{arr[$i]}}; e=$(( ${{arr[$((i+1))]}} - 1 ))
   out="$EP/work/chunks/chunk_$(printf %02d $i).mp4"
   if [ -s "$out" ] && ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$out" | grep -qx "$((e-s+1))"; then echo "skip $i"; continue; fi
   echo "chunk $i frames $s-$e start $(date +%T)"
   BROWSER_ARG=""; [ -n "${{CHROME_PATH:-}}" ] && BROWSER_ARG="--browser-executable=$CHROME_PATH"
-  npx remotion render "$EP/work/bundle" Episode "$out" --props="$EP/episode.json" --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={min(int(os.environ.get('RENDER_CONCURRENCY', cfg.get('concurrency', 6))), max(1, os.cpu_count() or 2))} $BROWSER_ARG > "$EP/work/chunks/chunk_$(printf %02d $i).log" 2>&1
-  rc=$?
+  npx remotion render "$EP/work/bundle" Episode "$out" --props="$EP/episode.json" --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={conc} $BROWSER_ARG 2>&1 | tr '\\r' '\\n' | tee "$EP/work/chunks/chunk_$(printf %02d $i).log" | awk 'NR%25==1 || /rror/ {{print "  [chunk '$i'] " $0; fflush()}}'
+  rc=${{PIPESTATUS[0]}}
   echo "chunk $i exit $rc end $(date +%T)"
   if [ "$rc" -ne 0 ]; then
     echo "=== FAILED CHUNK $i LOG ==="
@@ -1748,11 +1761,12 @@ echo ALLDONE
     (C / 'render_chunks.sh').write_text(script)
     all_log = C / 'render_all.log'
     with open(all_log, 'a') as log:
-        rr = subprocess.run(['bash', str(C / 'render_chunks.sh')], stdout=log, stderr=subprocess.STDOUT)
-    tail_txt = all_log.read_text(errors='replace')[-4000:]
-    print(tail_txt, flush=True)
-    if rr.returncode != 0:
-        raise SystemExit(f'render_chunks.sh failed with exit code {rr.returncode}')
+        pr = subprocess.Popen(['bash', str(C / 'render_chunks.sh')], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        for line in pr.stdout:
+            print(line, end='', flush=True); log.write(line); log.flush()
+        rc = pr.wait()
+    if rc != 0:
+        raise SystemExit(f'render_chunks.sh failed with exit code {rc}')
 
 # ---------------------------------------------------------------- 8 master
 def probe_loud(path):
@@ -1769,16 +1783,15 @@ def stage_master(ep, cfg):
     r = subprocess.run(['ffmpeg', '-hide_banner', '-nostdin'] + ins + ['-filter_complex', fc + ';[a]loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json[ao]', '-map', '[v]', '-f', 'null', '-', '-map', '[ao]', '-f', 'null', '-'], capture_output=True, text=True)
     t = r.stderr; j = json.loads(t[t.rindex('{'):t.rindex('}') + 1]); jdump(C / 'loud1.json', j); print(j)
     out = ep / ('ep%02d_full_1440p.mp4' % cfg['ep'])
-    limit = min(470, int(CHANNEL.get('max_file_mb', 480)) - 10) * 1024 * 1024
-    for crf in cfg.get('crf_list', [20, 21, 22, 23, 24]):
+    crf = cfg.get('crf', 20)
+    if True:
         subprocess.run(['ffmpeg', '-hide_banner', '-nostdin', '-y'] + ins + ['-filter_complex',
             fc + ';[v]fps=30,scale=2560:1440:flags=lanczos,format=yuv420p[vo];[a]loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=%s:measured_TP=%s:measured_LRA=%s:measured_thresh=%s:offset=%s:linear=true:print_format=summary,aresample=48000[ao]' % (j['input_i'], j['input_tp'], j['input_lra'], j['input_thresh'], j['target_offset']),
-            '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'slow', '-crf', str(crf), '-maxrate', '6500k', '-bufsize', '13000k', '-pix_fmt', 'yuv420p', '-r', '30',
+            '-map', '[vo]', '-map', '[ao]', '-c:v', 'libx264', '-preset', 'fast', '-crf', str(crf), '-maxrate', '6500k', '-bufsize', '13000k', '-pix_fmt', 'yuv420p', '-r', '30',
             '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', str(out)], check=True, stderr=open(C / 'master_pass2.log', 'w'))
         size = out.stat().st_size
         L = probe_loud(out)
         print('crf', crf, 'size MB', round(size / 1e6, 1), 'LUFS', L['input_i'], 'TP', L['input_tp'], flush=True)
-        if size < limit and float(L['input_tp']) <= -1.0: break
     print('MASTERDONE', out)
 
 # ---------------------------------------------------------------- chapters
@@ -1951,6 +1964,7 @@ def stage_sheet(ep, cfg):
         sheet.paste(im, (x, y)); d.text((x + 4, y + h + 3), c['id'] + ' ' + c['title'][5:45], fill='black')
     sheet.save(ep / 'work/commons/picks_sheet.jpg', quality=85); print('sheet', len(C))
 
+ALIASES = {'prepare': ['research', 'script', 'images', 'tts', 'beats', 'build', 'preflight', 'bundle'], 'finalize': ['master', 'thumb', 'meta', 'qa']}
 STAGES = ['research', 'script', 'images', 'tts', 'beats', 'build', 'preflight', 'render', 'master', 'thumb', 'meta', 'qa']
 
 def load_channel(cid):
@@ -2013,5 +2027,5 @@ if __name__ == '__main__':
     jdump(ep / 'build_config.json', cfg)
     for f in (REMOTION / 'public').iterdir():   # shared SFX / fonts into the episode public dir
         if f.is_file() and not (ep / 'public' / f.name).exists(): shutil.copy(f, ep / 'public' / f.name)
-    for s in (STAGES if a.stage == 'all' else [a.stage]):
+    for s in (STAGES if a.stage == 'all' else ALIASES.get(a.stage, [a.stage])):
         print('=== stage', s, flush=True); globals()['stage_' + s](ep, cfg)
