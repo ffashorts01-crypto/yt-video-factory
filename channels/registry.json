@@ -153,8 +153,8 @@
       "timezone": "Europe/Berlin",
       "cadence_days": 3,
       "next_episode": 7,
-      "next_publish_date": "2027-01-04",
-      "last_scheduled_date": "2027-01-01",
+      "next_publish_date": "2026-12-26",
+      "last_scheduled_date": "2026-12-23",
       "episodes": [
         {
           "ep": 1,
@@ -220,6 +220,28 @@
             "Dual GmbH",
             "Loewe Technology GmbH",
             "Allgemeine Elektrizitäts-Gesellschaft (AEG)"
+          ]
+        },
+        {
+          "ep": 2,
+          "slug": "ep02_10_deutsche_firmen_pleiten_die_milliarde",
+          "title": "Top 10: Deutsche Firmen-Pleiten, die Milliarden fraßen",
+          "url": null,
+          "publish_date": "2026-12-23",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "built",
+          "items": [
+            "Wertheim Kaufhaus GmbH",
+            "Horten Warenhaus AG",
+            "Borgward Group AG",
+            "Praktiker AG",
+            "Arcandor AG",
+            "Qimonda AG",
+            "SolarWorld AG",
+            "CargoLifter AG",
+            "Philipp Holzmann AG",
+            "Wirecard AG"
           ]
         }
       ]
