@@ -210,7 +210,8 @@ NON_BIZ_WIKI_RE = re.compile(
 TITLE_BIZ_SUFFIX_RE = re.compile(
     r'^(ag|gmbh|se|kg|ohg|kgaa|group|gruppe|holdings?|holding|versand|versandhaus|reisen|markt|konzern|'
     r'corporation|company|co\.?|inc\.?|ltd\.?|industries|electronics|elektronik|bank|airlines?|airways|'
-    r'deutschland|germany|international|europe|werke|hausgeräte|warenhaus|kaufhaus|baumarkt|drogeriemarkt)$',
+    r'deutschland|germany|international|europe|werke|hausgeräte|warenhaus|kaufhaus|baumarkt|drogeriemarkt|'
+    r'technology|technologies|mobile|systems|solar|energy|energie|bau|media|medien|finanz|capital|verlag|werft|vulkan)$',
     re.I,
 )
 
@@ -223,6 +224,22 @@ WIKI_ICON_RE = re.compile(
 )
 BAD_EXT_RE = re.compile(r'\.(svg|pdf|djvu|ogg|ogv|oga|webm|gif|tif|tiff|webp|mp3|wav|mid|xcf)$', re.I)
 
+def _wiki_title_match_tier(base_title, core_low, name_low, car_mode, core_toks):
+    if car_mode:
+        return 1 if (core_toks and all(t in base_title for t in core_toks[:2])) else 0
+    tail = ''
+    if base_title.startswith(core_low + ' '):
+        tail = base_title[len(core_low) + 1:].strip()
+    elif base_title.startswith(core_low + '-'):
+        tail = base_title[len(core_low) + 1:].strip()
+    if base_title == core_low or base_title == name_low or (tail and TITLE_BIZ_SUFFIX_RE.match(tail)):
+        return 1
+    # Tier-2 fallback for partial/surname company names (e.g. "Holzmann" -> "Philipp Holzmann")
+    if len(core_low) >= 4 and len(base_title.split()) <= 3:
+        if re.search(r'(?:^|[\s-])' + re.escape(core_low) + r'(?:$|[\s-])', base_title):
+            return 2
+    return 0
+
 def _wiki_check_lang(name, core, wiki_lang):
     base = f'https://{wiki_lang}.wikipedia.org/w/api.php'
     core_low = core.lower()
@@ -230,23 +247,23 @@ def _wiki_check_lang(name, core, wiki_lang):
     car_mode = is_car_channel()
     core_toks = [t for t in re.split(r'[\s/-]+', core_low) if len(t) >= 2]
     for q in list(dict.fromkeys([name, core])):
-        js = api_get(dict(action='query', format='json', list='search', srsearch=q, srlimit=6), base=base, retries=4)
+        js = api_get(dict(action='query', format='json', list='search', srsearch=q, srlimit=8), base=base, retries=4)
         hits = (js.get('query') or {}).get('search', [])
-        for h in hits[:5]:
+        tiered = []
+        for idx, h in enumerate(hits[:7]):
             title = h.get('title', '')
             if NON_BIZ_WIKI_RE.search(title):
                 continue
             base_title = re.sub(r'\s*\([^)]*\)$', '', title).strip().lower()
-            if car_mode:
-                if not core_toks or not all(t in base_title for t in core_toks[:2]):
-                    continue
-            else:
-                tail = base_title[len(core_low):].strip() if base_title.startswith(core_low + ' ') else ''
-                if not (base_title == core_low or base_title == name_low or (tail and TITLE_BIZ_SUFFIX_RE.match(tail))):
-                    continue
+            tier = _wiki_title_match_tier(base_title, core_low, name_low, car_mode, core_toks)
+            if tier == 0:
+                continue
             snip = clean(h.get('snippet', ''))
             if NON_BIZ_WIKI_RE.search(snip):
                 continue
+            tiered.append((tier, idx, title))
+        tiered.sort(key=lambda x: (x[0], x[1]))
+        for _, _, title in tiered[:5]:
             ex_js = api_get(dict(action='query', format='json', titles=title, prop='extracts', exintro=1, explaintext=1, exchars=500, redirects=1), base=base, retries=3)
             for p_obj in (ex_js.get('query') or {}).get('pages', {}).values():
                 ext = p_obj.get('extract', '') or ''
@@ -510,28 +527,47 @@ def _clean_candidate_list(raw_list, exclude_keys):
         out.append(s)
     return out
 
-def generate_candidate_pool(cfg, prev, sysmsg, exclude_names, count=28, need_header=True):
-    """Step A: Ask Qwen for a large pool of 25-30 candidate items up front (and episode framing on batch 1)."""
+def generate_candidate_pool(cfg, prev, sysmsg, exclude_names, count=28, need_header=True, batch_num=1, retry_note=''):
+    """Step A: Ask Qwen for a large pool of 24-28 candidate items up front (and episode framing on batch 1)."""
     n_items = items_count()
     niche = CHANNEL.get('niche', '')
+    has_fixed_topic = bool(cfg.get('topic'))
     topic_hint = cfg.get('topic') or (
         'Wähle ein frisches Top-10-Thema (z. B. Kult-Cabrios, Kult-Kleinwagen, Kult-Geländewagen der 80er & 90er)'
         if is_car_channel() else f'Wähle ein starkes Top-{n_items}-Thema passend zur Nische: {niche}'
     )
-    extra_rules = CHANNEL.get('topic_prompt_rules', '')
+    # Only inject channel topic-selection rules when inventing a topic; avoid distracting Qwen when a specific episode topic is given
+    extra_rules = CHANNEL.get('topic_prompt_rules', '') if not has_fixed_topic else ''
     rules_block = ('\n' + extra_rules + '\n') if extra_rules else ''
-    excl_block = json.dumps(sorted(set(exclude_names)), ensure_ascii=False)
-    prev_block = json.dumps(prev, ensure_ascii=False)
+    excl_list = sorted({str(x).strip() for x in (exclude_names or []) if str(x).strip()})
+    excl_block = ', '.join(excl_list) if excl_list else '(keine)'
+    prev_titles = [p.get('title') for p in (prev or []) if p.get('title')]
+    prev_block = json.dumps(prev_titles, ensure_ascii=False)
+    refill_block = ''
+    if batch_num > 1:
+        refill_block = (
+            f'\nWICHTIG — NACHFÜLL-RUNDE {batch_num}: Liefere exakt {count} KOMPLETT NEUE, noch NICHT in der Ausschlussliste genannte Namen! '
+            'Wiederhole KEINEN einzigen ausgeschlossenen Namen und brich die Liste NICHT nach wenigen Einträgen ab. '
+            + (
+                'Denke systematisch über ALLE Branchen und Jahrzehnte (1950er–2020er) hinweg: Bau & Immobilien, Banken & Finanzen, '
+                'Handel & Warenhäuser, Industrie & Werften, Energie & Solar, Medien & Telekommunikation, Elektronik & IT, '
+                'Luftfahrt & Touristik, Mode & Textil, Maschinenbau & Chemie.'
+                if not is_car_channel() else
+                'Denke systematisch über alle Hersteller (Deutschland, Italien, Frankreich, Japan, Großbritannien, Schweden, USA) hinweg.'
+            )
+        )
+    if retry_note:
+        refill_block += '\n' + retry_note
     if is_car_channel():
         header_json = (
             '"topic": "...", "title": "10 Kult-… (max 80 Zeichen)", "category_word": "...", "plural": "...", "era_badge": "80er & 90er", '
             if need_header else ''
         )
         prompt = f"""Bisherige Folgen (NICHT wiederholen): {prev_block}
-Bereits geprüfte/ausgeschlossene Namen (NICHT nennen): {excl_block}
+VERBOTENE / BEREITS GEPRÜFTE NAMEN (KEINEN davon nennen): {excl_block}
 
-Folge {cfg['ep']}. Thema: {topic_hint}
-Liefere einen breiten Pool von genau {count} verschiedenen, echten Kult-Autos, die zu 100% exakt zum Thema, zur Epoche und zur Karosserieform passen (z. B. bei Cabrios NUR echte Cabrios/Roadster, KEINE Coupés/Limousinen).
+Folge {cfg['ep']}. Exaktes Thema: {topic_hint}{refill_block}
+Liefere einen breiten Pool von exakt {count} verschiedenen, echten Kult-Autos, die zu 100% exakt zum Thema, zur Epoche und zur Karosserieform passen (z. B. bei Cabrios NUR echte Cabrios/Roadster, KEINE Coupés/Limousinen).
 Jedes Modell muss einen eigenen Wikipedia-Artikel und viele echte Außenfotos auf Wikimedia Commons haben.
 Keine Duplikate, keine obskuren Prototypen. Sortiere grob nach Bekanntheit (bekannteste zuerst).
 JSON: {{{header_json}"candidates": ["Marke Modell 1", "Marke Modell 2", ...]}}"""
@@ -541,17 +577,19 @@ JSON: {{{header_json}"candidates": ["Marke Modell 1", "Marke Modell 2", ...]}}""
             if need_header else ''
         )
         prompt = f"""Bisherige Folgen (NICHT wiederholen): {prev_block}
-Bereits geprüfte/ausgeschlossene Namen (NICHT nennen): {excl_block}
+VERBOTENE / BEREITS GEPRÜFTE NAMEN (KEINEN davon nennen): {excl_block}
 {rules_block}
-Folge {cfg['ep']}. Thema: {topic_hint}
-Liefere einen breiten Pool von genau {count} verschiedenen, bekannten, historisch belegten Unternehmen/Marken/Handelsketten/Produkten, die zu 100% exakt zu Land/Region, Epoche und Status des Themas passen:
-- Bei deutschen Marken NUR wirklich in Deutschland gegründete Marken (NIEMALS ausländische Marken wie Sanyo, Kronenbourg, JET, C&A, Nokia, Kodak, Blockbuster).
-- Bei "verschwundenen / insolventen" Marken NUR Marken, deren ursprüngliches Unternehmen insolvent ging, geschlossen wurde oder aus dem Alltag verschwand (Traditionsmarken wie Grundig, Telefunken, Quelle, Neckermann, Karstadt, Hertie, Salamander, Loewe, Agfa, Praktiker, Schlecker, Tengelmann, Bauknecht, Air Berlin, Borgward sind ausdrücklich erwünscht, auch wenn der Name später lizenziert wurde — aber NIEMALS noch regulär erfolgreiche aktive Konzerne wie Opel, Lidl, Aldi, Fielmann, Vapiano, MediaMarkt, Siemens).
-- Verwende jeweils den klaren, gebräuchlichen Kurznamen (so wie der Wikipedia-Artikel heißt, z. B. "Quelle", "Schlecker", "Karstadt", "Grundig", "Praktiker", "Neckermann", "Telefunken", "Salamander", "Hertie", "Agfa").
-- Jede Marke muss einen eigenen Wikipedia-Artikel und viele echte Wikimedia-Commons-Fotos (Filialen, Gebäude, Produkte, Schilder) haben.
-Sortiere grob nach Bekanntheit (bekannteste zuerst).
-JSON: {{{header_json}"candidates": ["Marke 1", "Marke 2", ...]}}"""
-    return qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': prompt}], model='qwen-max', temperature=0.5 if need_header else 0.6)
+Folge {cfg['ep']}. Exaktes Thema: {topic_hint}{refill_block}
+Liefere einen breiten Pool von exakt {count} verschiedenen, bekannten, historisch belegten Unternehmen/Marken/Handelsketten, die zu 100% EXAKT zum Thema, zu Land/Region, Epoche und Status passen:
+- Bei deutschen Themen NUR wirklich in Deutschland (oder DACH, falls passend) gegründete/ansässige Unternehmen (NIEMALS ausländische Firmen wie Sanyo, Kronenbourg, JET, C&A, Nokia, Kodak, Blockbuster, Enron, Lehman Brothers).
+- Bei Themen über "Pleiten / Insolvenzen / Bankrott / Milliarden verbrannt / verschwundene Marken": NUR Unternehmen mit real dokumentierter Insolvenz, Pleite, Zerschlagung oder wirtschaftlichem Kollaps (z. B. Wirecard, Philipp Holzmann, Kirch-Gruppe, Signa Holding, Herstatt-Bank, CargoLifter, Bremer Vulkan, SolarWorld, Qimonda, BenQ Mobile, Air Berlin, Arcandor, Praktiker, Borgward, AEG, Thomas Cook, Galeria Karstadt Kaufhof — natürlich NUR sofern NICHT in der Ausschlussliste!).
+- STRIKT VERBOTEN bei Pleite-/Verschwunden-Themen: aktive, regulär erfolgreiche oder nicht insolvente Konzerne/Ketten (NIEMALS Aldi, Lidl, Edeka, Rewe, Media Markt, Saturn, Fielmann, Siemens, Opel, Bosch, VW, BMW, DM, Rossmann, Plus, Real, Vapiano, Eduscho!).
+- Verwende IMMER den offiziellen, eindeutigen Unternehmensnamen, genau wie der Artikel auf de.wikipedia.org heißt (z. B. "Philipp Holzmann" statt "Holzmann", "Kirch-Gruppe" statt "Kirch", "Signa Holding" statt "Signa", "Herstatt-Bank" statt "Herstatt", "Loewe Technology" statt "Loewe" — NIEMALS mehrdeutige Nachnamen wie "Holzmann" oder "Lehmann").
+- Jedes Unternehmen muss einen eigenen deutschsprachigen Wikipedia-Artikel und viele echte Wikimedia-Commons-Fotos (Zentrale, Filialen, Werke, Produkte, Logos/Schilder) haben.
+Sortiere grob nach Bekanntheit und historischer Bedeutung (bekannteste zuerst). Das Array "candidates" MUSS exakt {count} NEUE Einträge enthalten.
+JSON: {{{header_json}"candidates": ["Unternehmen 1", "Unternehmen 2", ...]}}"""
+    temp = 0.45 if (need_header and batch_num == 1) else min(0.85, 0.6 + 0.08 * (batch_num - 1))
+    return qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': prompt}], model='qwen-max', temperature=temp, max_tokens=2000)
 
 def filter_candidates_by_topic(topic, title, cands, sysmsg):
     """Step B: Single strict LLM topic-fit gate on the candidate pool."""
@@ -642,18 +680,20 @@ def stage_research(ep, cfg):
     accepted_keys = set()
     rejections = []
     header = {}
-    max_batches = 3
+    max_batches = 5
 
     for batch_num in range(1, max_batches + 1):
         if len(accepted) >= n_items:
             break
         pool_size = 28 if batch_num == 1 else 24
         print(f'research batch {batch_num}/{max_batches}: requesting {pool_size} candidates (have {len(accepted)}/{n_items})', flush=True)
+        excl_now = tried_names + [a[0] for a in accepted]
         raw = generate_candidate_pool(
             cfg, prev, sysmsg,
-            exclude_names=tried_names + [a[0] for a in accepted],
+            exclude_names=excl_now,
             count=pool_size,
             need_header=(batch_num == 1),
+            batch_num=batch_num,
         )
         if batch_num == 1:
             header = {
@@ -666,6 +706,21 @@ def stage_research(ep, cfg):
             print('  topic/title:', header['title'], flush=True)
         raw_cands = _clean_candidate_list(raw.get('candidates') or raw.get('cars') or [], tried_keys | accepted_keys)
         print(f'  pool received: {len(raw_cands)} unique new candidates', flush=True)
+        if len(raw_cands) < 10 and len(accepted) + len(raw_cands) < n_items + 4:
+            print(f'  pool too small ({len(raw_cands)} < 10), retrying batch {batch_num} with stronger diversity prompt...', flush=True)
+            extra_excl = excl_now + raw_cands
+            extra_keys = tried_keys | accepted_keys | {k for c in raw_cands for k in _name_keys(c)}
+            raw2 = generate_candidate_pool(
+                cfg, prev, sysmsg,
+                exclude_names=extra_excl,
+                count=pool_size,
+                need_header=False,
+                batch_num=batch_num + 1,
+                retry_note=f'Die vorherige Antwort enthielt nur {len(raw_cands)} neue Namen. Liefere diesmal UNBEDINGT mindestens {pool_size} KOMPLETT NEUE Namen außerhalb der Ausschlussliste!',
+            )
+            more = _clean_candidate_list(raw2.get('candidates') or raw2.get('cars') or [], extra_keys)
+            raw_cands.extend(more)
+            print(f'  retry added {len(more)} unique new candidates (total={len(raw_cands)})', flush=True)
         if not raw_cands:
             continue
 
