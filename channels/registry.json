@@ -153,8 +153,8 @@
       "timezone": "Europe/Berlin",
       "cadence_days": 3,
       "next_episode": 7,
-      "next_publish_date": "2027-01-07",
-      "last_scheduled_date": "2027-01-04",
+      "next_publish_date": "2027-01-04",
+      "last_scheduled_date": "2027-01-01",
       "episodes": [
         {
           "ep": 1,
@@ -198,6 +198,28 @@
             "Deutsche Werkstätten Hellerau GmbH",
             "Mannesmann AG",
             "Blaupunkt GmbH"
+          ]
+        },
+        {
+          "ep": 5,
+          "slug": "ep05_10_legend_re_deutsche_technik_und_elektr",
+          "title": "10 legendäre deutsche Elektronikmarken, die die Welt führten",
+          "url": null,
+          "publish_date": "2027-01-01",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "built",
+          "items": [
+            "Uher GmbH",
+            "Voigtländer & Sohn",
+            "Rollei GmbH & Co. KG",
+            "Revox",
+            "Graetz",
+            "Saba",
+            "Nordmende",
+            "Dual GmbH",
+            "Loewe Technology GmbH",
+            "Allgemeine Elektrizitäts-Gesellschaft (AEG)"
           ]
         }
       ]
