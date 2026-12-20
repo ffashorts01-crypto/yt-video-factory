@@ -71,41 +71,77 @@
           "example_items": "Grundig, Telefunken, Salamander, Quelle, Schlecker"
         }
       ]
+    },
+    {
+      "generated_at": "2026-12-20T08:19:05Z",
+      "language": "de",
+      "topics": [
+        {
+          "title": "10 deutsche Mode-Marken der 80er & 90er, die in Erinnerung geblieben sind",
+          "topic": "Top-10 vanished German fashion brands of the 80s & 90s",
+          "why": "Nostalgic and visually rich, this topic will appeal to viewers who remember the vibrant fashion scene of the 80s and 90s.",
+          "example_items": "Escada, Bogner, Trigema, Strellson, Marc O'Polo"
+        },
+        {
+          "title": "10 deutsche Automarke-Klassiker, die in den 80ern und 90ern glänzten",
+          "topic": "Top-10 iconic German car brands of the 80s & 90s",
+          "why": "Cars are a significant part of German culture and history, and this list will resonate with auto enthusiasts and nostalgic viewers.",
+          "example_items": "Opel Manta, Mercedes-Benz 190, BMW 3 Series (E30), Audi Quattro, VW Golf GTI"
+        },
+        {
+          "title": "10 deutsche Elektronikmarken der 80er & 90er, die heute nur noch Legende sind",
+          "topic": "Top-10 vanished German electronics brands of the 80s & 90s",
+          "why": "Electronics from the 80s and 90s have a strong nostalgic appeal, and many iconic brands have disappeared, making for an engaging and visually rich documentary.",
+          "example_items": "Grundig, Telefunken, Metz, Loewe, Saba"
+        },
+        {
+          "title": "10 deutsche Supermarkt-Ketten, die das Einkaufen der 80er & 90er revolutionierten",
+          "topic": "Top-10 German supermarket chains of the 80s & 90s",
+          "why": "Supermarkets play a crucial role in everyday life, and this list will evoke memories and spark interest in the evolution of retail.",
+          "example_items": "Edeka, Rewe, Tengelmann, Plus, Lidl"
+        },
+        {
+          "title": "10 deutsche Mittelstand-Helden, die ihre Branche verändert haben",
+          "topic": "Top-10 influential German Mittelstand companies",
+          "why": "The Mittelstand is a cornerstone of the German economy, and highlighting these hidden champions will provide valuable insights into their success and impact.",
+          "example_items": "Würth, Heraeus, Stihl, Zeiss, Kärcher"
+        }
+      ]
     }
   ],
   "latest": {
-    "generated_at": "2026-12-18T21:58:37Z",
+    "generated_at": "2026-12-20T08:19:05Z",
     "language": "de",
     "topics": [
       {
-        "title": "10 legendäre deutsche Marken der 80er & 90er, die plötzlich verschwanden",
-        "topic": "vanished German cult brands of the 80s & 90s",
-        "why": "This topic taps into the nostalgia and curiosity of viewers who remember these iconic brands from their past.",
-        "example_items": "Grundig, Telefunken, Salamander, Quelle, Schlecker"
+        "title": "10 deutsche Mode-Marken der 80er & 90er, die in Erinnerung geblieben sind",
+        "topic": "Top-10 vanished German fashion brands of the 80s & 90s",
+        "why": "Nostalgic and visually rich, this topic will appeal to viewers who remember the vibrant fashion scene of the 80s and 90s.",
+        "example_items": "Escada, Bogner, Trigema, Strellson, Marc O'Polo"
       },
       {
-        "title": "10 deutsche Firmen-Pleiten, die Milliarden verbrannten",
-        "topic": "billion-euro German corporate collapses",
-        "why": "This topic will attract viewers interested in the financial and business history of Germany, focusing on significant corporate failures.",
-        "example_items": "Arcandor (Karstadt), Praktiker, Hertie, Air Berlin, Borgward"
+        "title": "10 deutsche Automarke-Klassiker, die in den 80ern und 90ern glänzten",
+        "topic": "Top-10 iconic German car brands of the 80s & 90s",
+        "why": "Cars are a significant part of German culture and history, and this list will resonate with auto enthusiasts and nostalgic viewers.",
+        "example_items": "Opel Manta, Mercedes-Benz 190, BMW 3 Series (E30), Audi Quattro, VW Golf GTI"
       },
       {
-        "title": "10 einstige deutsche Einzelhandels-Riesen, die im Dschungel der Konkurrenz untergingen",
-        "topic": "retail giants that disappeared",
-        "why": "This documentary will appeal to those who are interested in the retail history and the dramatic changes in the industry over the years.",
-        "example_items": "Quelle, Schlecker, Neckermann, Karstadt, Hertie"
+        "title": "10 deutsche Elektronikmarken der 80er & 90er, die heute nur noch Legende sind",
+        "topic": "Top-10 vanished German electronics brands of the 80s & 90s",
+        "why": "Electronics from the 80s and 90s have a strong nostalgic appeal, and many iconic brands have disappeared, making for an engaging and visually rich documentary.",
+        "example_items": "Grundig, Telefunken, Metz, Loewe, Saba"
       },
       {
-        "title": "10 geheime deutsche Weltmarktführer, die kaum jemand kennt",
-        "topic": "hidden German Mittelstand champions",
-        "why": "This topic highlights the lesser-known but highly successful companies in Germany, which can be both educational and inspiring for viewers.",
+        "title": "10 deutsche Supermarkt-Ketten, die das Einkaufen der 80er & 90er revolutionierten",
+        "topic": "Top-10 German supermarket chains of the 80s & 90s",
+        "why": "Supermarkets play a crucial role in everyday life, and this list will evoke memories and spark interest in the evolution of retail.",
+        "example_items": "Edeka, Rewe, Tengelmann, Plus, Lidl"
+      },
+      {
+        "title": "10 deutsche Mittelstand-Helden, die ihre Branche verändert haben",
+        "topic": "Top-10 influential German Mittelstand companies",
+        "why": "The Mittelstand is a cornerstone of the German economy, and highlighting these hidden champions will provide valuable insights into their success and impact.",
         "example_items": "Würth, Heraeus, Stihl, Zeiss, Kärcher"
-      },
-      {
-        "title": "10 deutsche Supermarkt- und Technik-Ikonen der 80er und 90er, die heute nur noch Erinnerungen sind",
-        "topic": "iconic 80s/90s German supermarket and tech brands",
-        "why": "This video will resonate with viewers who grew up during this era and have fond memories of these once-popular brands.",
-        "example_items": "Grundig, Telefunken, Salamander, Quelle, Schlecker"
       }
     ]
   }
