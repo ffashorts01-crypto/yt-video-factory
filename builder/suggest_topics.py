@@ -26,7 +26,7 @@ prompt = (
     'Return JSON {"topics": [{"title": "...", "topic": "short topic for the builder --topic", "why": "one sentence", "example_items": ["..."]}]}'
 )
 r = requests.post('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions', headers={'Authorization': 'Bearer ' + key},
-                  json={'model': 'qwen-max', 'messages': [{'role': 'user', 'content': prompt}], 'response_format': {'type': 'json_object'}, 'temperature': 0.8}, timeout=300)
+                  json={'model': 'qwen-plus', 'messages': [{'role': 'user', 'content': prompt}], 'response_format': {'type': 'json_object'}, 'temperature': 0.8}, timeout=300)
 r.raise_for_status()
 topics = json.loads(r.json()['choices'][0]['message']['content'])['topics'][:5]
 entry = {'generated_at': datetime.datetime.utcnow().isoformat(timespec='seconds') + 'Z', 'language': lang, 'topics': topics}

@@ -23,13 +23,19 @@ Stages (each caches its output in <ep_dir>, re-running skips finished work):
 Usage: python3 builder/qwen_ep_builder.py <stage|all> --channel blech_asphalt [--language de] --ep 7 [--topic "..."]
        python3 builder/qwen_ep_builder.py --channel business_en --language es --dry-run
 """
-import os, sys, json, re, time, base64, hashlib, subprocess, shutil, argparse, urllib.request, urllib.parse, urllib.error, math
+import os, sys, io, json, re, time, base64, hashlib, subprocess, shutil, argparse, urllib.request, urllib.parse, urllib.error, math
 from pathlib import Path
 
 BUILDER = Path(__file__).resolve().parent
 REPO = Path(os.environ.get('GITHUB_WORKSPACE') or BUILDER.parent).resolve()
 sys.path.insert(0, str(BUILDER))
 from languages import SUPPORTED_LANGUAGES, get_language
+from variety import (
+    select_variety_profile,
+    format_script_variety_block,
+    format_meta_variety_block,
+    summary_line as variety_summary_line,
+)
 CHANNEL = {}      # filled in main from channels/<id>.json
 LANG = 'de'       # active output language
 ROOT = REPO / 'episodes' / 'blech_asphalt'   # per-channel episode workspace (set in main)
@@ -65,6 +71,72 @@ def key():
     if not k: raise SystemExit('RADAR_QWEN_API_KEY not set')
     return k
 
+# DashScope international rates (USD per 1M tokens: input, output)
+QWEN_RATES = {
+    'qwen-max': (1.60, 6.40),
+    'qwen-plus': (0.40, 1.20),
+    'qwen-flash': (0.022, 0.216),
+    'qwen3-vl-plus': (0.20, 1.60),
+}
+_QWEN_USAGE = {}
+_USAGE_FILE = None
+
+def _record_qwen_usage(model, usage):
+    if not isinstance(usage, dict):
+        return
+    pt = int(usage.get('prompt_tokens') or 0)
+    ct = int(usage.get('completion_tokens') or 0)
+    u = _QWEN_USAGE.setdefault(model, {'calls': 0, 'prompt_tokens': 0, 'completion_tokens': 0})
+    u['calls'] += 1
+    u['prompt_tokens'] += pt
+    u['completion_tokens'] += ct
+    if _USAGE_FILE is not None:
+        try:
+            _USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            prev = jload(_USAGE_FILE, {}) if _USAGE_FILE.exists() else {}
+            models = prev.get('models', {})
+            pm = models.setdefault(model, {'calls': 0, 'prompt_tokens': 0, 'completion_tokens': 0})
+            pm['calls'] += 1
+            pm['prompt_tokens'] += pt
+            pm['completion_tokens'] += ct
+            total_cost = 0.0
+            for m, d in models.items():
+                rin, rout = QWEN_RATES.get(m, (0.40, 1.20))
+                d['cost_usd'] = round((d['prompt_tokens'] * rin + d['completion_tokens'] * rout) / 1_000_000.0, 5)
+                total_cost += d['cost_usd']
+            jdump(_USAGE_FILE, {'models': models, 'total_cost_usd': round(total_cost, 5)})
+        except Exception:
+            pass
+
+def print_qwen_cost_summary(ep=None):
+    data = None
+    if ep is not None and (ep / 'work/qwen_usage.json').exists():
+        data = jload(ep / 'work/qwen_usage.json', {})
+    models = (data or {}).get('models') or _QWEN_USAGE
+    if not models:
+        return
+    parts = []
+    total = 0.0
+    for m in sorted(models):
+        d = models[m]
+        rin, rout = QWEN_RATES.get(m, (0.40, 1.20))
+        cost = (d['prompt_tokens'] * rin + d['completion_tokens'] * rout) / 1_000_000.0
+        total += cost
+        parts.append("%s: %dx (%.1fk/%.1fk tok, $%.4f)" % (m, d['calls'], d['prompt_tokens'] / 1000.0, d['completion_tokens'] / 1000.0, cost))
+    print("[qwen-cost] total=$%.4f | " % total + " | ".join(parts), flush=True)
+
+def ensure_variety_profile(ep, cfg):
+    vp_path = ep / 'variety_profile.json'
+    if vp_path.exists():
+        vp = jload(vp_path)
+        if isinstance(vp, dict) and vp.get('visual_theme') and vp.get('narrative_voice'):
+            return vp
+    ch_id = cfg.get('channel') or CHANNEL.get('id') or 'blech_asphalt'
+    vp = select_variety_profile(ch_id, cfg.get('ep', 1), repo_root=REPO)
+    jdump(vp_path, vp)
+    print('[variety]', variety_summary_line(vp), flush=True)
+    return vp
+
 def qwen(messages, model='qwen-plus', json_mode=True, temperature=0.6, retries=4, max_tokens=None):
     import httpx
     body = {'model': model, 'messages': messages, 'temperature': temperature}
@@ -79,7 +151,9 @@ def qwen(messages, model='qwen-plus', json_mode=True, temperature=0.6, retries=4
             if r.status_code == 400:
                 raise SystemExit(f'Qwen HTTP 400: {r.text[:300]}')
             r.raise_for_status()
-            txt = r.json()['choices'][0]['message']['content']
+            rj = r.json()
+            _record_qwen_usage(model, rj.get('usage'))
+            txt = rj['choices'][0]['message']['content']
             if isinstance(txt, list): txt = ''.join(p.get('text', '') for p in txt)
             if not json_mode: return txt
             t = txt.strip()
@@ -240,10 +314,13 @@ def _wiki_title_match_tier(base_title, core_low, name_low, car_mode, core_toks):
             return 2
     return 0
 
+def _norm_apos(s):
+    return str(s or '').replace('\u2019', "'").replace('\u2018', "'").replace('\u00b4', "'").replace('\u02bc', "'")
+
 def _wiki_check_lang(name, core, wiki_lang):
     base = f'https://{wiki_lang}.wikipedia.org/w/api.php'
-    core_low = core.lower()
-    name_low = re.sub(r'\([^)]*\)', '', str(name or '')).strip().lower()
+    core_low = _norm_apos(core).lower()
+    name_low = _norm_apos(re.sub(r'\([^)]*\)', '', str(name or '')).strip()).lower()
     car_mode = is_car_channel()
     core_toks = [t for t in re.split(r'[\s/-]+', core_low) if len(t) >= 2]
     for q in list(dict.fromkeys([name, core])):
@@ -254,7 +331,7 @@ def _wiki_check_lang(name, core, wiki_lang):
             title = h.get('title', '')
             if NON_BIZ_WIKI_RE.search(title):
                 continue
-            base_title = re.sub(r'\s*\([^)]*\)$', '', title).strip().lower()
+            base_title = _norm_apos(re.sub(r'\s*\([^)]*\)$', '', title).strip()).lower()
             tier = _wiki_title_match_tier(base_title, core_low, name_low, car_mode, core_toks)
             if tier == 0:
                 continue
@@ -435,11 +512,11 @@ def vl_probe_candidate(name, titles, need):
     car = {'name': name, 'short_name': name, 'prefix': 'probe'}
     ok = 0
     car_mode = is_car_channel()
-    for start in range(0, len(sample), 8):
+    for start in range(0, len(sample), 6):
         if ok >= need:
             break
         batch = []
-        for t in sample[start:start+8]:
+        for t in sample[start:start+6]:
             u = thumb_map.get(t)
             if not u:
                 continue
@@ -480,7 +557,7 @@ def verify_candidate(name, lang='de'):
     min_w = 1200 if is_car_channel() else 800
     ar_min, ar_max = (1.25, 2.0) if is_car_channel() else (1.05, 2.4)
     allow_png = not is_car_channel()
-    min_pool = max(min_photos() + 2, 8)
+    min_pool = min_photos()
     real_cnt, ordered = probe_real_photos(
         name, core, wiki_titles,
         min_w=min_w, ar_min=ar_min, ar_max=ar_max, allow_png=allow_png, target=28,
@@ -598,8 +675,10 @@ JSON: {{{header_json}"candidates": ["Marke Modell 1", "Marke Modell 2", ...]}}""
                 '- STATUS (Pleiten / verschwundene Marken & Ketten): NUR Unternehmen/Ketten mit real dokumentierter Insolvenz, Schließung, Zerschlagung, '
                 'Übernahme mit Markenverschwinden oder wirtschaftlichem Kollaps (z. B. bei Pleiten: Wirecard, Philipp Holzmann, Kirch-Gruppe, Signa Holding, '
                 'Herstatt-Bank, CargoLifter, Bremer Vulkan, SolarWorld, Qimonda, BenQ Mobile, Air Berlin, Arcandor, Praktiker, Borgward, AEG, Thomas Cook; '
-                'bei verschwundenen Supermarkt-/Kaufhausketten: Horten, Wertheim, Warenhaus Tietz, Kaufhalle, Plus Warenhandelsgesellschaft, Real (SB-Warenhaus), '
-                'Kaiser\x27s Tengelmann, Minimal (Supermarkt), Extra (Supermarkt), Bolle, Allkauf, Wertkauf, Coop AG, Spar (Deutschland), Massa, Plaza, Ihr Platz, Bilka — natürlich NUR sofern NICHT in der Ausschlussliste!).\n'
+                'bei verschwundenen Supermarkt-/Kaufhausketten: Horten AG, Wertheim (Warenhaus), Warenhaus Tietz, Kaufhalle, Hertie Waren- und Kaufhaus, Centrum Warenhaus, '
+                'Intershop (Handel), Konsum (DDR), Handelsorganisation, Plus Warenhandelsgesellschaft, Real (Einzelhandel), Kaiser\'s Tengelmann, Minimal (Supermarkt), '
+                'Extra (Supermarkt), Bolle (Supermarkt), co op AG, Ihr Platz, SinnLeffers, Woolworth Deutschland, Sky (Supermarkt), HL-Markt, Deutscher Supermarkt, '
+                'Massa (Unternehmen), Allkauf, Wertkauf, Plaza (SB-Warenhaus), Stüssgen, Tengelmann (Unternehmen) — natürlich NUR sofern NICHT in der Ausschlussliste!).n'
                 '- STRIKT VERBOTEN bei Pleite-/Verschwunden-Themen: heute noch aktiv erfolgreiche, regulär laufende Ketten/Konzerne (NIEMALS Aldi, Lidl, Edeka, Rewe, Media Markt, Saturn, Fielmann, Siemens, Opel, Bosch, VW, BMW, DM, Rossmann, Netto Marken-Discount!).'
             )
         else:
@@ -621,7 +700,7 @@ Liefere einen breiten Pool von exakt {count} verschiedenen, bekannten, historisc
 Sortiere grob nach Bekanntheit und historischer Bedeutung (bekannteste zuerst). Das Array "candidates" MUSS exakt {count} NEUE Einträge enthalten.
 JSON: {{{header_json}"candidates": ["Unternehmen 1", "Unternehmen 2", ...]}}"""
     temp = 0.45 if (need_header and batch_num == 1) else min(0.85, 0.6 + 0.08 * (batch_num - 1))
-    return qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': prompt}], model='qwen-max', temperature=temp, max_tokens=2000)
+    return qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': prompt}], model='qwen-plus', temperature=temp, max_tokens=2000)
 
 def filter_candidates_by_topic(topic, title, cands, sysmsg):
     """Step B: Single strict LLM topic-fit gate on the candidate pool."""
@@ -666,12 +745,21 @@ def filter_candidates_by_topic(topic, title, cands, sysmsg):
             + status_criterion +
             '4) Ist es ein bekanntes reales Unternehmen (kein obskurer/erfundener Name wie "VEB Mikroelektronik <Stadt>") und kein Duplikat in der Liste?\n'
         )
-    chk = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
+    filter_msgs = [{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': (
         f'Thema: "{title}" ({topic}).\n'
         f'Kandidatenliste: {json.dumps(cands, ensure_ascii=False)}\n'
         + criteria +
+        'Hinweis: Echte deutsche historische Handelsketten wie co op AG (Frankfurt), Centrum Warenhaus, Intershop, Konsum/HO, Massa, Plaza, Ihr Platz, Sky, HL-Markt sind echte deutsche Unternehmen.\n'
         'Antworte NUR als JSON: {"results": [{"name": "...", "ok": true, "reason": "kurzer Grund"}]}'
-    )}], model='qwen-max', temperature=0.1)
+    )}]
+    chk = None
+    try:
+        chk = qwen(filter_msgs, model='qwen-flash', temperature=0.1, retries=2)
+        if not isinstance(chk, dict) or not isinstance(chk.get('results'), list) or not chk['results']:
+            raise ValueError('malformed qwen-flash topic filter response')
+    except (Exception, SystemExit) as e:
+        print(f'  topic-fit qwen-flash fallback -> qwen-plus ({str(e)[:100]})', flush=True)
+        chk = qwen(filter_msgs, model='qwen-plus', temperature=0.1)
     by_key = {}
     for r in (chk.get('results') or []):
         if isinstance(r, dict) and r.get('name'):
@@ -831,7 +919,7 @@ def stage_research(ep, cfg):
         f'Schreibe außerdem ein spannendes Intro-Rätsel für {L("rank")} 1 OHNE den Namen zu verraten.\n'
         f'JSON: {{"ranked": [{{"rank": {n_items}, "name": "..."}}, ..., {{"rank": 1, "name": "..."}}], '
         '"platz1_raetsel": "1-2 Sätze Hinweis auf Platz 1 ohne Namen", "platz1_raetsel_kurz": "kurze Rätselzeile max 36 Zeichen"}}'
-    )}], model='qwen-max', temperature=0.3)
+    )}], model='qwen-plus', temperature=0.3)
 
     # Map ranked output strictly back to the exact verified names
     v_by_key = {_norm_name(v): v for v in verified_names}
@@ -851,25 +939,80 @@ def stage_research(ep, cfg):
     res['platz1_raetsel_kurz'] = rank_resp.get('platz1_raetsel_kurz') or ''
     res['wrong_topic'] = []
 
-    detailed = []
-    for idx, vname in enumerate(ordered_verified):
-        rk = n_items - idx
-        d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, {'rank': rk, 'name': vname}, prev)}], model='qwen-max', temperature=0.3)
+    def _normalize_item_detail(d, rk, vname):
+        if not isinstance(d, dict):
+            return None
         if isinstance(d.get('cars'), list) and d['cars'] and isinstance(d['cars'][0], dict):
             d = d['cars'][0]
+        if not isinstance(d.get('facts'), dict) or not d['facts']:
+            return None
+        d = dict(d)
         d['rank'] = rk
         d['short_name'] = vname
         if not d.get('name'):
             d['name'] = vname
         if not d.get('short'):
             d['short'] = vname[:22]
-        if not isinstance(d.get('facts'), dict):
-            d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
         for k in ('commons_queries', 'commons_categories'):
             if isinstance(d.get(k), str):
                 d[k] = [d[k]]
             elif not isinstance(d.get(k), list):
                 d[k] = []
+        return d
+
+    def _build_batch_research_prompt(batch_entries):
+        sample_item = build_item_research_prompt(cfg, res, batch_entries[0], prev)
+        listing = json.dumps(batch_entries, ensure_ascii=False)
+        return (
+            f'Erstelle geprüfte Fakten-Objekte für EXAKT diese {len(batch_entries)} Einträge in EINEM JSON-Array "items":\n'
+            f'{listing}\n\n'
+            'Halte dich für JEDES Objekt im Array "items" exakt an dieses Schema und alle Regeln:\n'
+            + sample_item +
+            '\n\nAntworte NUR als JSON: {"items": [ { ... }, ... ]}'
+        )
+
+    ranked_pairs = [{'rank': n_items - idx, 'name': vname} for idx, vname in enumerate(ordered_verified)]
+    detailed_by_rank = {}
+    for b_start in range(0, len(ranked_pairs), 5):
+        batch_entries = ranked_pairs[b_start:b_start + 5]
+        try:
+            br = qwen([
+                {'role': 'system', 'content': sysmsg},
+                {'role': 'user', 'content': _build_batch_research_prompt(batch_entries)},
+            ], model='qwen-plus', temperature=0.3, max_tokens=6000)
+            raw_items = br.get('items') or br.get('cars') or []
+            by_rk = {}
+            by_nm = {}
+            for it in raw_items:
+                if isinstance(it, dict):
+                    if it.get('rank') is not None:
+                        try: by_rk[int(it['rank'])] = it
+                        except Exception: pass
+                    if it.get('name'):
+                        by_nm[_norm_name(it['name'])] = it
+            for be in batch_entries:
+                cand = by_rk.get(be['rank']) or by_nm.get(_norm_name(be['name']))
+                norm = _normalize_item_detail(cand, be['rank'], be['name'])
+                if norm is not None:
+                    detailed_by_rank[be['rank']] = norm
+        except (Exception, SystemExit) as e:
+            print(f'  batch research ({len(batch_entries)} items) failed, falling back per-item: {str(e)[:120]}', flush=True)
+
+    detailed = []
+    for be in ranked_pairs:
+        rk, vname = be['rank'], be['name']
+        d = detailed_by_rank.get(rk)
+        if d is None:
+            print(f'  fallback single-item research for rank {rk}: {vname}', flush=True)
+            raw_d = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': build_item_research_prompt(cfg, res, {'rank': rk, 'name': vname}, prev)}], model='qwen-plus', temperature=0.3)
+            d = _normalize_item_detail(raw_d, rk, vname)
+            if d is None:
+                d = dict(raw_d) if isinstance(raw_d, dict) else {}
+                d['rank'] = rk; d['short_name'] = vname; d.setdefault('name', vname); d.setdefault('short', vname[:22])
+                if not isinstance(d.get('facts'), dict):
+                    d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
+                for k in ('commons_queries', 'commons_categories'):
+                    if not isinstance(d.get(k), list): d[k] = [d[k]] if isinstance(d.get(k), str) else []
         detailed.append(d)
         print('  facts', rk, d['name'], flush=True)
 
@@ -887,7 +1030,7 @@ def stage_research(ep, cfg):
         f'Thema: "{res.get("title")}". Prüfe NUR sachliche Zahlen/Jahre (Bauzeiten/Gründungsjahre, Stückzahlen/Filialen/Umsatz, Marktwerte/Insolvenzjahre, Stand Dez. 2026) auf offensichtliche Fehler. '
         'Gib NUR JSON zurück: {"corrections": [{"rank": 10, "field": "facts.kennzahlen", "corrected_value": "...", "reason": "..."}]}\n\n'
         + json.dumps(detailed, ensure_ascii=False)
-    )}], model='qwen-max', temperature=0.2)
+    )}], model='qwen-plus', temperature=0.2)
     res['factcheck_corrections'] = fc.get('corrections', [])
     by_rank = {int(c['rank']): c for c in detailed}
     for corr in res['factcheck_corrections']:
@@ -913,7 +1056,7 @@ def stage_research(ep, cfg):
         print(' ', c['rank'], c['name'], c.get('years'), '|', metric)
 
 # ---------------------------------------------------------------- 2 script
-def build_script_prompts(ep_num, R, example):
+def build_script_prompts(ep_num, R, example, variety_profile=None):
     ch_name = channel_name()
     li = SUPPORTED_LANGUAGES[LANG]
     if is_car_channel():
@@ -943,8 +1086,9 @@ def build_script_prompts(ep_num, R, example):
 {json.dumps(example, ensure_ascii=False, indent=1)}"""
     sysmsg = (f'Du schreibst Doku-Sprechertexte für den YouTube-Kanal "{ch_name}" in {li["name"]}. '
               'Antworte nur als JSON.') + lang_directive()
+    v_block = ('\n\n' + format_script_variety_block(variety_profile) + '\n') if variety_profile else ''
     user = f"""Schreibe den Sprechertext für Folge {ep_num} "{R['title']}".
-{rules}
+{rules}{v_block}
 
 {ex_block}
 
@@ -960,7 +1104,8 @@ def stage_script(ep, cfg):
     R = jload(ep / 'research.json')
     ex = jload(BUILDER / 'style_examples' / CHANNEL.get('style_example', 'blech_asphalt/script_de.json'))['segments']
     example = {s['id']: s['text'] for s in ex if s['id'] in ('seg_00_intro', 'seg_01_platz10', 'seg_11_outro')}
-    sysmsg, user = build_script_prompts(cfg['ep'], R, example)
+    vp = ensure_variety_profile(ep, cfg)
+    sysmsg, user = build_script_prompts(cfg['ep'], R, example, variety_profile=vp)
     res = None
     last_err = None
     for attempt in range(3):
@@ -1150,9 +1295,25 @@ def build_vl_prompt(item):
         '{"items":[{"i":0,"correct_subject":true,"framing_ok":true,"watermark":false,"is_usable":true,"quality":4,"note":""}]}'
     )
 
+MAX_VL_BATCH = 6
+
+def _encode_vl_image_bytes(p_path):
+    from PIL import Image
+    with Image.open(p_path) as im:
+        im = im.convert('RGB')
+        im.thumbnail((576, 576))
+        buf = io.BytesIO()
+        im.save(buf, format='JPEG', quality=72, optimize=True)
+        return buf.getvalue()
+
 def vl_check(car, items):
     if not items:
         return {}
+    if len(items) > MAX_VL_BATCH:
+        merged = {}
+        for s_i in range(0, len(items), MAX_VL_BATCH):
+            merged.update(vl_check(car, items[s_i:s_i + MAX_VL_BATCH]))
+        return merged
     prompt = build_vl_prompt(car)
     if not is_car_channel():
         meta_lines = []
@@ -1164,7 +1325,10 @@ def vl_check(car, items):
     content = [{'type': 'text', 'text': prompt}]
     for local_i, it in enumerate(items):
         orig_idx, p_path = it[0], it[1]
-        raw = Path(p_path).read_bytes()
+        try:
+            raw = _encode_vl_image_bytes(p_path)
+        except Exception:
+            raw = Path(p_path).read_bytes()
         content.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(raw).decode()}})
     try:
         r = qwen([{'role': 'user', 'content': content}], model='qwen3-vl-plus', temperature=0.1, retries=3)
@@ -1236,17 +1400,19 @@ def stage_images(ep, cfg, per_car=9):
         print(car['prefix'], car['name'], f'candidates (wiki={w_add} cat={d_add} q={a+b}) total', tot, flush=True)
     picks = jload(C / 'picks.json', {})
     (C / 'th').mkdir(exist_ok=True)
-    target_ok = max(12, per_car + 3)
+    target_ok = max(per_car, min_photos() + 2)
+    hq_target = max(8, min_photos())
     for car in R['cars']:
         pre = car['prefix']
         if pre in picks: continue
         cands = [c for c in F if c['car'] == pre][:60]
         scored = []
         ok_count = 0
-        for start in range(0, len(cands), 8):
-            if ok_count >= target_ok:
+        hq_count = 0
+        for start in range(0, len(cands), MAX_VL_BATCH):
+            if ok_count >= target_ok or (ok_count >= hq_target and hq_count >= hq_target):
                 break
-            chunk_idx = list(range(start, min(start + 8, len(cands))))
+            chunk_idx = list(range(start, min(start + MAX_VL_BATCH, len(cands))))
             part = []
             for j in chunk_idx:
                 c = cands[j]
@@ -1276,6 +1442,8 @@ def stage_images(ep, cfg, per_car=9):
                 scored.append(c)
                 if ok:
                     ok_count += 1
+                    if float(v.get('quality', 0) or 0) >= 4:
+                        hq_count += 1
         if not is_car_channel() and ok_count < min_photos():
             # Rescue pass 1: accept images that show the correct subject but were only rejected for framing/usability
             for c in scored:
@@ -1294,10 +1462,10 @@ def stage_images(ep, cfg, per_car=9):
             jdump(Ff, F)
             new_c = [c for c in F if c['car'] == pre and c['title'] not in seen][:48]
             print(pre, 'rescue broadened new candidates', len(new_c), flush=True)
-            for start in range(0, len(new_c), 8):
+            for start in range(0, len(new_c), MAX_VL_BATCH):
                 if ok_count >= target_ok: break
                 part = []
-                for c in new_c[start:start + 8]:
+                for c in new_c[start:start + MAX_VL_BATCH]:
                     tp = C / 'th' / (hashlib.sha1(c['title'].encode()).hexdigest()[:12] + '.jpg')
                     if not tp.exists():
                         if not dl(c['thumb'], tp, retries=4): continue
@@ -1663,7 +1831,7 @@ def seg_bounds(ep):
 
 
 # ---------------------------------------------------------------- 6b preflight (hard gate before 50-min render)
-def build_meta_prompts(ep_num, R):
+def build_meta_prompts(ep_num, R, variety_profile=None):
     ch_name = channel_name()
     li = SUPPORTED_LANGUAGES[LANG]
     item_names = [c['name'] for c in sorted(R['cars'], key=lambda x: -int(x['rank']))]
@@ -1693,17 +1861,20 @@ def build_meta_prompts(ep_num, R):
             '"thumb_badge": "kurzes Badge (max 14 Zeichen, z. B. 80er & 90er oder BUSINESS DOKU)", '
             f'"tags": ["genau 20 YouTube-Tags in {li["name"]} inkl. aller 10 Marken/Unternehmen plus Wirtschaftsgeschichte/Business-Doku-Tags"]}}'
         )
+    if variety_profile:
+        user = user + '\n\n' + format_meta_variety_block(variety_profile)
     return sysmsg, user
 
 def ensure_thumb_and_meta_configs(ep, cfg):
     R = jload(ep / 'research.json')
+    vp = ensure_variety_profile(ep, cfg)
     mt_path = ep / 'metadata_text.json'
     if not mt_path.exists():
-        sysmsg, user = build_meta_prompts(cfg['ep'], R)
+        sysmsg, user = build_meta_prompts(cfg['ep'], R, variety_profile=vp)
         mt = qwen([
             {'role': 'system', 'content': sysmsg},
             {'role': 'user', 'content': user}
-        ], model='qwen-max', temperature=0.4)
+        ], model='qwen-plus', temperature=0.4)
         tags = list(dict.fromkeys(str(t).strip() for t in mt.get('tags', []) if str(t).strip()))
         if is_car_channel():
             extras = ['Autos der 80er', 'Autos der 90er', 'Youngtimer', 'Auto Nostalgie', 'Klassiker', channel_name(), 'Oldtimer', 'Kultautos', 'Autogeschichte', 'Top 10 Autos']
@@ -1737,6 +1908,7 @@ def ensure_thumb_and_meta_configs(ep, cfg):
             headline = (M.get('thumb_headline') or f'TOP 10 {cat_pl.upper()}!')[:22]
             banner = (M.get('thumb_banner') or cut(R.get('title', cat_pl), 34).upper())[:36]
             badge = (M.get('thumb_badge') or R.get('era_badge') or 'TOP 10')[:16]
+        vt = (vp or {}).get('visual_theme') or {}
         tc = {
             'bg': 'img/' + bg_files[0].name,
             'bg_focus': [0.5, 0.58],
@@ -1745,7 +1917,10 @@ def ensure_thumb_and_meta_configs(ep, cfg):
             'headline': headline,
             'banner': banner,
             'badge': badge,
-            'accent': [242, 162, 58]
+            'layout': (vp or {}).get('thumbnail_layout', 'bold_number_badge'),
+            'accent': vt.get('thumb_accent', [242, 162, 58]),
+            'secondary': vt.get('thumb_secondary', [192, 59, 46]),
+            'dark': vt.get('thumb_dark', [21, 13, 2]),
         }
         jdump(tc_path, tc)
         print('preflight: auto-created thumbnail_config.json', tc['bg'], tc['inset'])
@@ -1927,47 +2102,145 @@ def stage_thumb(ep, cfg):
     if not T: raise SystemExit('thumbnail_config.json missing')
     PUB = str(ep / 'public') + '/'
     W, H = 1280, 720
-    ACC = tuple(T.get('accent', [242, 162, 58])); CREAM = (255, 246, 230); RED = (192, 59, 46); DARK = (21, 13, 2)
+    ACC = tuple(T.get('accent', [242, 162, 58]))
+    CREAM = (255, 246, 230)
+    SEC = tuple(T.get('secondary', [192, 59, 46]))
+    DARK = tuple(T.get('dark', [21, 13, 2]))
+    layout = T.get('layout', 'bold_number_badge')
+    badge_txt = T.get('badge') or ('80er & 90er' if is_car_channel() else 'TOP 10')
+
     def cover(p, w, h, fx=0.5, fy=0.5):
         im = Image.open(p).convert('RGB'); s = max(w / im.width, h / im.height); im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
         x = int((im.width - w) * fx); y = int((im.height - h) * fy); return im.crop((x, y, x + w, y + h))
-    bg = cover(ep / T['bg'], W, H, *T.get('bg_focus', [0.5, 0.6]))
-    bg = ImageEnhance.Color(bg).enhance(1.15); bg = ImageEnhance.Contrast(bg).enhance(1.08)
-    grad = Image.new('L', (W, H)); gd = ImageDraw.Draw(grad)
-    for y in range(H): gd.line([(0, y), (W, y)], fill=int(max(0, 170 * (1 - y / 330))))
-    bg = Image.composite(Image.new('RGB', (W, H), (0, 0, 0)), bg, grad)
-    d = ImageDraw.Draw(bg)
+
     def font(name, size, wght=None):
         f = ImageFont.truetype(PUB + name, size)
         if wght:
             try: f.set_variation_by_axes([wght])
             except Exception: pass
         return f
-    def shadow_text(xy, txt, f, fill, sh=6):
+
+    def fit_font(draw, txt, fname, start_sz, max_w, min_sz=44):
+        sz = start_sz
+        while True:
+            f = font(fname, sz, 700)
+            bb = draw.textbbox((0, 0), txt, font=f)
+            if bb[2] - bb[0] <= max_w or sz <= min_sz:
+                return f, bb
+            sz -= 4
+
+    def shadow_text(draw, xy, txt, f, fill, sh=6):
         x, y = xy
-        for dx, dy in [(sh, sh), (sh + 2, sh + 2)]: d.text((x + dx, y + dy), txt, font=f, fill=DARK)
-        d.text((x, y), txt, font=f, fill=fill, stroke_width=3, stroke_fill=DARK)
-    size = 118
-    while True:
-        fh = font('oswald.ttf', size, 700); bb = d.textbbox((0, 0), T['headline'], font=fh)
-        if bb[2] - bb[0] <= 990 or size < 70: break
-        size -= 4
-    shadow_text((40, 14), T['headline'], fh, CREAM)
-    fb = font('oswald.ttf', 58, 700); t = T['banner']; bb = d.textbbox((0, 0), t, font=fb)
-    bw = bb[2] - bb[0] + 44; d.rectangle([34, 158, 34 + bw, 158 + 84], fill=ACC); d.text((56, 158 + (84 - (bb[3] - bb[1])) / 2 - bb[1]), t, font=fb, fill=DARK)
-    cx, cy, r = 1180, 82, 68
-    d.ellipse([cx - r - 5, cy - r - 5, cx + r + 5, cy + r + 5], fill=CREAM); d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=ACC)
-    fn = font('oswald.ttf', 92, 700); bb = d.textbbox((0, 0), '10', font=fn); d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], cy - (bb[3] - bb[1]) / 2 - bb[1]), '10', font=fn, fill=DARK)
-    pw, ph = 440, 272; pol = cover(ep / T['inset'], pw, ph, *T.get('inset_focus', [0.5, 0.55]))
-    fr = Image.new('RGB', (pw + 24, ph + 24), CREAM); fr.paste(pol, (12, 12))
-    fr = fr.convert('RGBA').rotate(4, expand=True, resample=Image.BICUBIC)
-    sh = Image.new('RGBA', fr.size, (0, 0, 0, 0)); sh.paste((0, 0, 0, 150), mask=fr.split()[3]); sh = sh.filter(ImageFilter.GaussianBlur(10))
-    bg = bg.convert('RGBA'); bg.alpha_composite(sh, (W - fr.width - 22, H - fr.height - 12)); bg.alpha_composite(fr, (W - fr.width - 30, H - fr.height - 22))
-    d = ImageDraw.Draw(bg)
-    fp = font('inter.ttf', 40, 800); t = T.get('badge') or ('80er & 90er' if is_car_channel() else 'TOP 10'); bb = d.textbbox((0, 0), t, font=fp)
-    pw2 = bb[2] - bb[0] + 48; d.rounded_rectangle([30, H - 96, 30 + pw2, H - 30], radius=16, fill=RED); d.text((54, H - 63 - (bb[3] - bb[1]) / 2 - bb[1]), t, font=fp, fill=CREAM)
+        for dx, dy in [(sh, sh), (sh + 2, sh + 2)]: draw.text((x + dx, y + dy), txt, font=f, fill=DARK)
+        draw.text((x, y), txt, font=f, fill=fill, stroke_width=3, stroke_fill=DARK)
+
+    if layout == 'split_contrast':
+        half = W // 2
+        left = cover(ep / T['bg'], half, H, *T.get('bg_focus', [0.5, 0.55]))
+        right = cover(ep / T['inset'], W - half, H, *T.get('inset_focus', [0.5, 0.55]))
+        left = ImageEnhance.Color(left).enhance(1.18); right = ImageEnhance.Contrast(right).enhance(1.10)
+        bg = Image.new('RGB', (W, H), DARK); bg.paste(left, (0, 0)); bg.paste(right, (half, 0))
+        grad = Image.new('L', (W, H)); gd = ImageDraw.Draw(grad)
+        for y in range(H):
+            top_a = int(max(0, 185 * (1 - y / 290)))
+            bot_a = int(max(0, 195 * ((y - (H - 220)) / 220))) if y > H - 220 else 0
+            gd.line([(0, y), (W, y)], fill=max(top_a, bot_a))
+        bg = Image.composite(Image.new('RGB', (W, H), DARK), bg, grad)
+        d = ImageDraw.Draw(bg)
+        d.rectangle([half - 7, 0, half + 7, H], fill=ACC)
+        fh, _ = fit_font(d, T['headline'], 'oswald.ttf', 116, 1000, 66)
+        shadow_text(d, (42, 18), T['headline'], fh, CREAM)
+        fb, bb = fit_font(d, T['banner'], 'oswald.ttf', 56, 1080, 38)
+        bw = bb[2] - bb[0] + 48
+        d.rectangle([42, H - 122, 42 + bw, H - 40], fill=ACC)
+        d.text((66, H - 122 + (82 - (bb[3] - bb[1])) / 2 - bb[1]), T['banner'], font=fb, fill=DARK)
+        cx, cy, r = 1178, 86, 70
+        d.ellipse([cx - r - 6, cy - r - 6, cx + r + 6, cy + r + 6], fill=CREAM)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=SEC)
+        fn = font('oswald.ttf', 92, 700); bb = d.textbbox((0, 0), '10', font=fn)
+        d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], cy - (bb[3] - bb[1]) / 2 - bb[1]), '10', font=fn, fill=CREAM)
+        fp = font('inter.ttf', 38, 800); bb = d.textbbox((0, 0), badge_txt, font=fp)
+        pw2 = bb[2] - bb[0] + 44
+        d.rounded_rectangle([W - pw2 - 34, H - 104, W - 34, H - 40], radius=14, fill=SEC)
+        d.text((W - pw2 - 12, H - 72 - (bb[3] - bb[1]) / 2 - bb[1]), badge_txt, font=fp, fill=CREAM)
+    elif layout == 'editorial_frame':
+        bg = cover(ep / T['bg'], W, H, *T.get('bg_focus', [0.65, 0.55]))
+        bg = ImageEnhance.Color(bg).enhance(1.12); bg = ImageEnhance.Contrast(bg).enhance(1.08)
+        grad = Image.new('L', (W, H)); gd = ImageDraw.Draw(grad)
+        for x in range(W):
+            a = int(max(0, 235 * (1 - x / 760)))
+            gd.line([(x, 0), (x, H)], fill=a)
+        bg = Image.composite(Image.new('RGB', (W, H), DARK), bg, grad)
+        d = ImageDraw.Draw(bg)
+        d.rectangle([14, 14, W - 14, H - 14], outline=ACC, width=8)
+        d.rectangle([42, 46, 58, H - 46], fill=ACC)
+        fp = font('inter.ttf', 38, 800); bb = d.textbbox((0, 0), badge_txt, font=fp)
+        d.rounded_rectangle([84, 52, 132 + (bb[2] - bb[0]), 112], radius=10, fill=SEC)
+        d.text((108, 82 - (bb[3] - bb[1]) / 2 - bb[1]), badge_txt, font=fp, fill=CREAM)
+        fh, _ = fit_font(d, T['headline'], 'oswald.ttf', 112, 740, 62)
+        shadow_text(d, (84, 150), T['headline'], fh, CREAM)
+        fb, bb = fit_font(d, T['banner'], 'oswald.ttf', 52, 720, 34)
+        bw = bb[2] - bb[0] + 40
+        d.rectangle([84, 320, 84 + bw, 400], fill=ACC)
+        d.text((104, 320 + (80 - (bb[3] - bb[1])) / 2 - bb[1]), T['banner'], font=fb, fill=DARK)
+        fn = font('oswald.ttf', 120, 700)
+        shadow_text(d, (84, H - 190), 'TOP 10', fn, ACC)
+        pw, ph = 390, 240; pol = cover(ep / T['inset'], pw, ph, *T.get('inset_focus', [0.5, 0.55]))
+        fr = Image.new('RGB', (pw + 18, ph + 18), ACC); fr.paste(pol, (9, 9))
+        bg.paste(fr, (W - fr.width - 42, H - fr.height - 42))
+    elif layout == 'dramatic_spotlight':
+        bg = cover(ep / T['bg'], W, H, *T.get('bg_focus', [0.55, 0.5]))
+        bg = ImageEnhance.Color(bg).enhance(1.20); bg = ImageEnhance.Contrast(bg).enhance(1.12)
+        grad = Image.new('L', (W, H)); gd = ImageDraw.Draw(grad)
+        for y in range(H):
+            a = int(max(0, 225 * ((y - 260) / (H - 260)))) if y > 260 else 25
+            gd.line([(0, y), (W, y)], fill=a)
+        bg = Image.composite(Image.new('RGB', (W, H), DARK), bg, grad)
+        pw, ph = 380, 236; pol = cover(ep / T['inset'], pw, ph, *T.get('inset_focus', [0.5, 0.55]))
+        fr = Image.new('RGB', (pw + 18, ph + 18), ACC); fr.paste(pol, (9, 9))
+        fr = fr.convert('RGBA').rotate(-3, expand=True, resample=Image.BICUBIC)
+        sh = Image.new('RGBA', fr.size, (0, 0, 0, 0)); sh.paste((0, 0, 0, 160), mask=fr.split()[3]); sh = sh.filter(ImageFilter.GaussianBlur(10))
+        bg = bg.convert('RGBA')
+        bg.alpha_composite(sh, (W - fr.width - 28, 34)); bg.alpha_composite(fr, (W - fr.width - 36, 26))
+        d = ImageDraw.Draw(bg)
+        fp = font('inter.ttf', 40, 800); bb = d.textbbox((0, 0), badge_txt, font=fp)
+        d.rounded_rectangle([38, 32, 86 + (bb[2] - bb[0]), 98], radius=14, fill=SEC)
+        d.text((62, 65 - (bb[3] - bb[1]) / 2 - bb[1]), badge_txt, font=fp, fill=CREAM)
+        fh, _ = fit_font(d, T['headline'], 'oswald.ttf', 124, 1020, 68)
+        shadow_text(d, (42, H - 270), T['headline'], fh, CREAM)
+        fb, bb = fit_font(d, T['banner'], 'oswald.ttf', 56, 1000, 38)
+        bw = bb[2] - bb[0] + 44
+        d.rectangle([42, H - 118, 42 + bw, H - 36], fill=ACC)
+        d.text((64, H - 118 + (82 - (bb[3] - bb[1])) / 2 - bb[1]), T['banner'], font=fb, fill=DARK)
+        cx, cy, r = 1178, H - 102, 72
+        d.ellipse([cx - r - 6, cy - r - 6, cx + r + 6, cy + r + 6], fill=CREAM)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=ACC)
+        fn = font('oswald.ttf', 96, 700); bb = d.textbbox((0, 0), '10', font=fn)
+        d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], cy - (bb[3] - bb[1]) / 2 - bb[1]), '10', font=fn, fill=DARK)
+    else:
+        bg = cover(ep / T['bg'], W, H, *T.get('bg_focus', [0.5, 0.6]))
+        bg = ImageEnhance.Color(bg).enhance(1.15); bg = ImageEnhance.Contrast(bg).enhance(1.08)
+        grad = Image.new('L', (W, H)); gd = ImageDraw.Draw(grad)
+        for y in range(H): gd.line([(0, y), (W, y)], fill=int(max(0, 170 * (1 - y / 330))))
+        bg = Image.composite(Image.new('RGB', (W, H), (0, 0, 0)), bg, grad)
+        d = ImageDraw.Draw(bg)
+        fh, _ = fit_font(d, T['headline'], 'oswald.ttf', 118, 990, 70)
+        shadow_text(d, (40, 14), T['headline'], fh, CREAM)
+        fb = font('oswald.ttf', 58, 700); t = T['banner']; bb = d.textbbox((0, 0), t, font=fb)
+        bw = bb[2] - bb[0] + 44; d.rectangle([34, 158, 34 + bw, 158 + 84], fill=ACC); d.text((56, 158 + (84 - (bb[3] - bb[1])) / 2 - bb[1]), t, font=fb, fill=DARK)
+        cx, cy, r = 1180, 82, 68
+        d.ellipse([cx - r - 5, cy - r - 5, cx + r + 5, cy + r + 5], fill=CREAM); d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=ACC)
+        fn = font('oswald.ttf', 92, 700); bb = d.textbbox((0, 0), '10', font=fn); d.text((cx - (bb[2] - bb[0]) / 2 - bb[0], cy - (bb[3] - bb[1]) / 2 - bb[1]), '10', font=fn, fill=DARK)
+        pw, ph = 440, 272; pol = cover(ep / T['inset'], pw, ph, *T.get('inset_focus', [0.5, 0.55]))
+        fr = Image.new('RGB', (pw + 24, ph + 24), CREAM); fr.paste(pol, (12, 12))
+        fr = fr.convert('RGBA').rotate(4, expand=True, resample=Image.BICUBIC)
+        sh = Image.new('RGBA', fr.size, (0, 0, 0, 0)); sh.paste((0, 0, 0, 150), mask=fr.split()[3]); sh = sh.filter(ImageFilter.GaussianBlur(10))
+        bg = bg.convert('RGBA'); bg.alpha_composite(sh, (W - fr.width - 22, H - fr.height - 12)); bg.alpha_composite(fr, (W - fr.width - 30, H - fr.height - 22))
+        d = ImageDraw.Draw(bg)
+        fp = font('inter.ttf', 40, 800); bb = d.textbbox((0, 0), badge_txt, font=fp)
+        pw2 = bb[2] - bb[0] + 48; d.rounded_rectangle([30, H - 96, 30 + pw2, H - 30], radius=16, fill=SEC); d.text((54, H - 63 - (bb[3] - bb[1]) / 2 - bb[1]), badge_txt, font=fp, fill=CREAM)
     out = ep / ('thumbnail_ep%02d.png' % cfg['ep'])
-    bg.convert('RGB').save(out); print(out, Image.open(out).size)
+    bg.convert('RGB').save(out); print(out, f'layout={layout}', Image.open(out).size)
 
 # ---------------------------------------------------------------- 10 metadata
 def credits_text(ep):
@@ -2100,9 +2373,10 @@ def dry_run(ch, lang):
     if os.environ.get('RADAR_QWEN_API_KEY', '').strip():
         try:
             import httpx
-            r = httpx.post(BASE_URL + '/chat/completions', headers={'Authorization': 'Bearer ' + key()},
-                           json={'model': 'qwen-plus', 'messages': [{'role': 'user', 'content': 'Reply with OK.'}], 'max_tokens': 5}, timeout=60)
-            chk('qwen ping', r.status_code == 200, f'HTTP {r.status_code}')
+            for m_id in ('qwen-plus', 'qwen-flash'):
+                r = httpx.post(BASE_URL + '/chat/completions', headers={'Authorization': 'Bearer ' + key()},
+                               json={'model': m_id, 'messages': [{'role': 'user', 'content': 'Reply with OK.'}], 'max_tokens': 5}, timeout=60)
+                chk(f'qwen ping ({m_id})', r.status_code == 200, f'HTTP {r.status_code}')
         except Exception as e:
             chk('qwen ping', False, type(e).__name__)
     for b in ('ffmpeg', 'ffprobe', 'node', 'npx'):
@@ -2136,7 +2410,10 @@ if __name__ == '__main__':
            'publish_date': a.publish_date or (CHANNEL.get('next_publish_date') if CHANNEL.get('next_episode') == n else None) or time.strftime('%Y-%m-%d'),
            'publish_time': a.publish_time or CHANNEL.get('publish_time', '17:00')}
     jdump(ep / 'build_config.json', cfg)
+    _USAGE_FILE = ep / 'work/qwen_usage.json'
+    ensure_variety_profile(ep, cfg)
     for f in (REMOTION / 'public').iterdir():   # shared SFX / fonts into the episode public dir
         if f.is_file() and not (ep / 'public' / f.name).exists(): shutil.copy(f, ep / 'public' / f.name)
     for s in (STAGES if a.stage == 'all' else ALIASES.get(a.stage, [a.stage])):
         print('=== stage', s, flush=True); globals()['stage_' + s](ep, cfg)
+    print_qwen_cost_summary(ep)

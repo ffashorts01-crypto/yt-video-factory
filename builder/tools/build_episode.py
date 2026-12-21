@@ -4,6 +4,14 @@ from pathlib import Path
 ep = Path(sys.argv[1]); sc = json.loads((ep/'script_de.json').read_text()); plan = json.loads((ep/'beats_plan.json').read_text())
 MAXC = 34; MAXT = 6
 out = {'title': 'Ep01 – 10 deutsche Autos der 80er & 90er', 'fps': 30, 'width': 2560, 'height': 1440, 'music': plan.get('music'), 'segments': []}
+vp = ep / 'variety_profile.json'
+if vp.exists():
+    try:
+        vdata = json.loads(vp.read_text())
+        if isinstance(vdata.get('remotion'), dict):
+            out['variety'] = vdata['remotion']
+    except Exception:
+        pass
 warn = []
 for s in sc['segments']:
     sid = s['id']; wj = ep/'audio'/(sid+'.words.json')
