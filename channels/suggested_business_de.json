@@ -107,41 +107,137 @@
           "example_items": "Würth, Heraeus, Stihl, Zeiss, Kärcher"
         }
       ]
+    },
+    {
+      "generated_at": "2026-12-22T11:49:48Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "10 deutsche Technik-Startups der 90er, die Milliarden wert waren – und dann verschwanden",
+          "topic": "german_90s_tech_startups_collapse",
+          "why": "Focuses on pre-dotcom-bubble German tech ventures with strong Wikimedia Commons photo coverage (office buildings, early websites, product prototypes, press conferences), all DACH-based and vanished before 2003 — no US/global clichés.",
+          "example_items": [
+            "Jamba!",
+            "T-Online International AG",
+            "Freenet AG (early mobile portal era)",
+            "CompuGroup Medical (pre-IPO independent phase)",
+            "SAP Labs Germany spin-offs like 'eClerx Germany' precursor entities"
+          ]
+        },
+        {
+          "title": "10 vergessene Schweizer & österreichische Handelsmarken, die Deutschland eroberten – und dann aus dem Regal fielen",
+          "topic": "dach_crossborder_retail_brands",
+          "why": "Highlights non-German DACH brands that achieved significant distribution or cultural presence in Germany (e.g., via Karstadt concessions, Aldi Süd imports, or mail-order), now fully discontinued — all with verifiable store signage, catalog scans, and packaging on Wikimedia Commons.",
+          "example_items": [
+            "Migros 'M-Budget' (Germany launch era, 1998–2005)",
+            "Billa Plus (Austrian premium chain tested in Berlin & Hamburg)",
+            "Denner 'Denner Select' (German pilot stores, 2002–2007)",
+            "Coop Switzerland 'Coop Pronto' test locations in Frankfurt",
+            "Spar Austria 'Spar Top' private label in German Spar co-branded stores"
+          ]
+        },
+        {
+          "title": "10 deutsche Industriekomplexe der 80er: Fabriken, die ganze Städte ernährten – und heute nur noch Ruinen sind",
+          "topic": "german_industrial_complex_ruins",
+          "why": "Spotlights iconic, geographically anchored German industrial sites (not just companies) — each with documented factory complexes, worker housing, canteens, and union halls — all with ≥6 Wikimedia Commons photos showing scale, architecture, and abandonment.",
+          "example_items": [
+            "VEB Kombinat Robotron Dresden (Zentrum für Mikroelektronik)",
+            "Krupp-Hüttenwerk Rheinhausen (Meiderich, Oberhausen)",
+            "Bayer-Werk Leverkusen 'Altstadt' (pre-1990 layout)",
+            "Volkswagen Werk Salzgitter (original 1980s assembly hall complex)",
+            "Hoesch AG Dortmund (Phoenix-West site pre-2000 demolition)"
+          ]
+        },
+        {
+          "title": "10 deutsche Modeketten der 90er, die mit MTV, Supermodels & Shopping-Malls aufstiegen – und im Internet-Zeitalter verschwanden",
+          "topic": "german_90s_fashion_chains",
+          "why": "Targets fashion retail chains founded or massively expanded in Germany between 1990–1999, with distinct branding, flagship stores, and ad campaigns — all well-documented on Wikimedia Commons (storefronts, mannequins, catalog spreads, runway collabs).",
+          "example_items": [
+            "C&A's short-lived 'C&A Style Lab' concept (1997–2003)",
+            "Hess Natur's 'Hess Natur City' stores (1995–2008)",
+            "S. Oliver's 'S.O. Factory Outlet' chain (1996–2009)",
+            "'Gerry Weber Outlet' standalone stores (1994–2012)",
+            "'Tom Tailor City' pilot stores (1998–2010)"
+          ]
+        },
+        {
+          "title": "10 deutsche B2B-Marken, die Weltfirmen wie BMW oder Siemens still steuerten – und trotzdem niemand kennt",
+          "topic": "german_b2b_hidden_infrastructure",
+          "why": "Features unsung German B2B suppliers (not Mittelstand 'world champions' already covered) — e.g., precision gearmakers, rail signaling subsystems, medical calibration hardware — with clear Wikimedia Commons evidence (industrial catalogs, OEM integration photos, patent diagrams, factory gate signs).",
+          "example_items": [
+            "ZF Sachs (pre-2001 standalone brand for dampers & clutches)",
+            "Bosch Rexroth’s ‘Indramat’ division (1990s motion control systems)",
+            "Siemens Demag’s ‘Demag Cranes’ industrial lifting units (pre-2002 spin-off)",
+            "Knorr-Bremse’s ‘KB Vehicle Systems’ chassis electronics (1990s OEM branding)",
+            "Voith Turbo’s ‘Voith DIWA’ transmission units in German city buses (1993–2005 branding era)"
+          ]
+        }
+      ]
     }
   ],
   "latest": {
-    "generated_at": "2026-12-20T08:19:05Z",
-    "language": "de",
+    "generated_at": "2026-12-22T11:49:48Z",
+    "language": "en",
     "topics": [
       {
-        "title": "10 deutsche Mode-Marken der 80er & 90er, die in Erinnerung geblieben sind",
-        "topic": "Top-10 vanished German fashion brands of the 80s & 90s",
-        "why": "Nostalgic and visually rich, this topic will appeal to viewers who remember the vibrant fashion scene of the 80s and 90s.",
-        "example_items": "Escada, Bogner, Trigema, Strellson, Marc O'Polo"
+        "title": "10 deutsche Technik-Startups der 90er, die Milliarden wert waren – und dann verschwanden",
+        "topic": "german_90s_tech_startups_collapse",
+        "why": "Focuses on pre-dotcom-bubble German tech ventures with strong Wikimedia Commons photo coverage (office buildings, early websites, product prototypes, press conferences), all DACH-based and vanished before 2003 — no US/global clichés.",
+        "example_items": [
+          "Jamba!",
+          "T-Online International AG",
+          "Freenet AG (early mobile portal era)",
+          "CompuGroup Medical (pre-IPO independent phase)",
+          "SAP Labs Germany spin-offs like 'eClerx Germany' precursor entities"
+        ]
       },
       {
-        "title": "10 deutsche Automarke-Klassiker, die in den 80ern und 90ern glänzten",
-        "topic": "Top-10 iconic German car brands of the 80s & 90s",
-        "why": "Cars are a significant part of German culture and history, and this list will resonate with auto enthusiasts and nostalgic viewers.",
-        "example_items": "Opel Manta, Mercedes-Benz 190, BMW 3 Series (E30), Audi Quattro, VW Golf GTI"
+        "title": "10 vergessene Schweizer & österreichische Handelsmarken, die Deutschland eroberten – und dann aus dem Regal fielen",
+        "topic": "dach_crossborder_retail_brands",
+        "why": "Highlights non-German DACH brands that achieved significant distribution or cultural presence in Germany (e.g., via Karstadt concessions, Aldi Süd imports, or mail-order), now fully discontinued — all with verifiable store signage, catalog scans, and packaging on Wikimedia Commons.",
+        "example_items": [
+          "Migros 'M-Budget' (Germany launch era, 1998–2005)",
+          "Billa Plus (Austrian premium chain tested in Berlin & Hamburg)",
+          "Denner 'Denner Select' (German pilot stores, 2002–2007)",
+          "Coop Switzerland 'Coop Pronto' test locations in Frankfurt",
+          "Spar Austria 'Spar Top' private label in German Spar co-branded stores"
+        ]
       },
       {
-        "title": "10 deutsche Elektronikmarken der 80er & 90er, die heute nur noch Legende sind",
-        "topic": "Top-10 vanished German electronics brands of the 80s & 90s",
-        "why": "Electronics from the 80s and 90s have a strong nostalgic appeal, and many iconic brands have disappeared, making for an engaging and visually rich documentary.",
-        "example_items": "Grundig, Telefunken, Metz, Loewe, Saba"
+        "title": "10 deutsche Industriekomplexe der 80er: Fabriken, die ganze Städte ernährten – und heute nur noch Ruinen sind",
+        "topic": "german_industrial_complex_ruins",
+        "why": "Spotlights iconic, geographically anchored German industrial sites (not just companies) — each with documented factory complexes, worker housing, canteens, and union halls — all with ≥6 Wikimedia Commons photos showing scale, architecture, and abandonment.",
+        "example_items": [
+          "VEB Kombinat Robotron Dresden (Zentrum für Mikroelektronik)",
+          "Krupp-Hüttenwerk Rheinhausen (Meiderich, Oberhausen)",
+          "Bayer-Werk Leverkusen 'Altstadt' (pre-1990 layout)",
+          "Volkswagen Werk Salzgitter (original 1980s assembly hall complex)",
+          "Hoesch AG Dortmund (Phoenix-West site pre-2000 demolition)"
+        ]
       },
       {
-        "title": "10 deutsche Supermarkt-Ketten, die das Einkaufen der 80er & 90er revolutionierten",
-        "topic": "Top-10 German supermarket chains of the 80s & 90s",
-        "why": "Supermarkets play a crucial role in everyday life, and this list will evoke memories and spark interest in the evolution of retail.",
-        "example_items": "Edeka, Rewe, Tengelmann, Plus, Lidl"
+        "title": "10 deutsche Modeketten der 90er, die mit MTV, Supermodels & Shopping-Malls aufstiegen – und im Internet-Zeitalter verschwanden",
+        "topic": "german_90s_fashion_chains",
+        "why": "Targets fashion retail chains founded or massively expanded in Germany between 1990–1999, with distinct branding, flagship stores, and ad campaigns — all well-documented on Wikimedia Commons (storefronts, mannequins, catalog spreads, runway collabs).",
+        "example_items": [
+          "C&A's short-lived 'C&A Style Lab' concept (1997–2003)",
+          "Hess Natur's 'Hess Natur City' stores (1995–2008)",
+          "S. Oliver's 'S.O. Factory Outlet' chain (1996–2009)",
+          "'Gerry Weber Outlet' standalone stores (1994–2012)",
+          "'Tom Tailor City' pilot stores (1998–2010)"
+        ]
       },
       {
-        "title": "10 deutsche Mittelstand-Helden, die ihre Branche verändert haben",
-        "topic": "Top-10 influential German Mittelstand companies",
-        "why": "The Mittelstand is a cornerstone of the German economy, and highlighting these hidden champions will provide valuable insights into their success and impact.",
-        "example_items": "Würth, Heraeus, Stihl, Zeiss, Kärcher"
+        "title": "10 deutsche B2B-Marken, die Weltfirmen wie BMW oder Siemens still steuerten – und trotzdem niemand kennt",
+        "topic": "german_b2b_hidden_infrastructure",
+        "why": "Features unsung German B2B suppliers (not Mittelstand 'world champions' already covered) — e.g., precision gearmakers, rail signaling subsystems, medical calibration hardware — with clear Wikimedia Commons evidence (industrial catalogs, OEM integration photos, patent diagrams, factory gate signs).",
+        "example_items": [
+          "ZF Sachs (pre-2001 standalone brand for dampers & clutches)",
+          "Bosch Rexroth’s ‘Indramat’ division (1990s motion control systems)",
+          "Siemens Demag’s ‘Demag Cranes’ industrial lifting units (pre-2002 spin-off)",
+          "Knorr-Bremse’s ‘KB Vehicle Systems’ chassis electronics (1990s OEM branding)",
+          "Voith Turbo’s ‘Voith DIWA’ transmission units in German city buses (1993–2005 branding era)"
+        ]
       }
     ]
   }
