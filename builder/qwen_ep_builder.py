@@ -1050,15 +1050,8 @@ def stage_research(ep, cfg):
                     d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
                 for k in ('commons_queries', 'commons_categories'):
                     if not isinstance(d.get(k), list): d[k] = [d[k]] if isinstance(d.get(k), str) else []
-        meta_by_key = {_norm_name(nm): m for nm, m in accepted}
-        m_info = meta_by_key.get(_norm_name(vname)) or {}
-        if m_info:
-            d['verified_titles'] = list(m_info.get('verified_titles') or [])
-            d['verified_vl'] = dict(m_info.get('verified_vl') or {})
-            d['probe_titles'] = list(m_info.get('probe_titles') or [])
-            d['wiki_titles'] = list(m_info.get('wiki_titles') or [])
         detailed.append(d)
-        print('  facts', rk, d['name'], f"(cached_vl={len(d.get('verified_titles', []))})", flush=True)
+        print('  facts', rk, d['name'], flush=True)
 
     # Unique 2-letter prefixes
     prefs = set()
@@ -1092,6 +1085,22 @@ def stage_research(ep, cfg):
             obj[parts[-1]] = corr['corrected_value']
 
     res['cars'] = sorted(detailed, key=lambda c: -int(c['rank']))
+    # Save VL-verified Commons photo cache in a separate file (never bloat research.json / LLM prompts!)
+    meta_by_key = {_norm_name(nm): m for nm, m in accepted}
+    rv_cache = {}
+    for c in res['cars']:
+        m_info = meta_by_key.get(_norm_name(c.get('short_name') or c.get('name', ''))) or {}
+        if m_info:
+            entry = {
+                'verified_titles': list(m_info.get('verified_titles') or []),
+                'verified_vl': dict(m_info.get('verified_vl') or {}),
+                'probe_titles': list(m_info.get('probe_titles') or []),
+                'wiki_titles': list(m_info.get('wiki_titles') or []),
+            }
+            rv_cache[c['prefix']] = entry
+            rv_cache[_norm_name(c.get('short_name') or c.get('name', ''))] = entry
+    (ep / 'work/commons').mkdir(parents=True, exist_ok=True)
+    jdump(ep / 'work/commons/research_verified.json', rv_cache)
     jdump(out, res)
     print('research:', res.get('title'))
     for c in res['cars']:
@@ -1100,6 +1109,14 @@ def stage_research(ep, cfg):
         print(' ', c['rank'], c['name'], c.get('years'), '|', metric)
 
 # ---------------------------------------------------------------- 2 script
+def _slim_research_for_llm(R):
+    """Strip internal/media-search fields before sending research to LLMs (keeps prompts lean & well under token limits)."""
+    drop_top = {'factcheck_corrections', 'wrong_topic'}
+    drop_item = {'verified_titles', 'verified_vl', 'probe_titles', 'wiki_titles', 'commons_queries', 'commons_categories', 'title_regex', 'exclude_regex', 'vl_description'}
+    slim = {k: v for k, v in (R or {}).items() if k not in drop_top and k != 'cars'}
+    slim['cars'] = [{k: v for k, v in c.items() if k not in drop_item} for c in (R or {}).get('cars', [])]
+    return slim
+
 def build_script_prompts(ep_num, R, example, variety_profile=None):
     ch_name = channel_name()
     li = SUPPORTED_LANGUAGES[LANG]
@@ -1137,7 +1154,7 @@ def build_script_prompts(ep_num, R, example, variety_profile=None):
 {ex_block}
 
 Recherche:
-{json.dumps(R, ensure_ascii=False)}
+{json.dumps(_slim_research_for_llm(R), ensure_ascii=False)}
 
 Ausgabe-JSON: {{"lang": "{LANG}", "segments": [{{"id": "seg_00_intro", "kind": "intro", "text": ["satz", ...]}}, ...]}}"""
     return sysmsg, user
@@ -1177,7 +1194,7 @@ def stage_script(ep, cfg):
             'mit konkreten historischen Details, Produkten, Zahlen und Wendepunkten aus der Recherche, sodass der gesamte Text ca. 1400–1500 Wörter hat.\n'
             'Behalte exakt die 12 Segment-IDs, den ruhigen Doku-Ton und die {Anzeige|gesprochen}-Syntax bei (im gesprochenen Teil NIE Ziffern).\n\n'
             f'Aktueller Entwurf:\n{json.dumps(res, ensure_ascii=False)}\n\n'
-            f'Recherche:\n{json.dumps(R, ensure_ascii=False)}\n\n'
+            f'Recherche:\n{json.dumps(_slim_research_for_llm(R), ensure_ascii=False)}\n\n'
             f'Ausgabe-JSON: {{"lang": "{LANG}", "segments": [{{"id": "seg_00_intro", "kind": "intro", "text": ["satz", ...]}}, ...]}}'
         )
         res2 = qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': exp_user}],
@@ -1415,6 +1432,9 @@ def _fetch_titles_to_pool(F, car_prefix, titles, min_w=800, ar_min=1.0, ar_max=2
 def stage_images(ep, cfg, per_car=9):
     from PIL import Image, ImageStat, ImageFilter
     R = jload(ep / 'research.json'); C = ep / 'work/commons'
+    rv_cache = jload(C / 'research_verified.json', {})
+    def _rv_for(car):
+        return rv_cache.get(car['prefix']) or rv_cache.get(_norm_name(car.get('short_name') or car.get('name', ''))) or {}
     Ff = C / 'candidates.json'; F = jload(Ff, [])
     done = jload(C / 'searched.json', [])
     min_w_init = 1200 if is_car_channel() else 800
@@ -1424,10 +1444,13 @@ def stage_images(ep, cfg, per_car=9):
         if car['prefix'] in done: continue
         rx = re.compile(car['title_regex'], re.I) if car.get('title_regex') else None
         ex = re.compile(car['exclude_regex'], re.I) if car.get('exclude_regex') else None
-        seed_titles = list(dict.fromkeys((car.get('verified_titles') or []) + (car.get('probe_titles') or [])))
+        rv = _rv_for(car)
+        v_titles = rv.get('verified_titles') or car.get('verified_titles') or []
+        p_titles = rv.get('probe_titles') or car.get('probe_titles') or []
+        seed_titles = list(dict.fromkeys(v_titles + p_titles))
         seed_add = _fetch_titles_to_pool(F, car['prefix'], seed_titles, min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=allow_png)
         if seed_add:
-            print(f"  {car['prefix']} seeded {seed_add} candidates directly from stage_research (verified={len(car.get('verified_titles') or [])})", flush=True)
+            print(f"  {car['prefix']} seeded {seed_add} candidates directly from stage_research (verified={len(v_titles)})", flush=True)
         w_add = 0
         d_add = 0
         already = sum(1 for c in F if c['car'] == car['prefix'])
@@ -1474,8 +1497,9 @@ def stage_images(ep, cfg, per_car=9):
         pre = car['prefix']
         if pre in picks: continue
         all_cands = [c for c in F if c['car'] == pre]
-        verified_vl = car.get('verified_vl') or {}
-        verified_set = set(car.get('verified_titles') or [])
+        rv = _rv_for(car)
+        verified_vl = rv.get('verified_vl') or car.get('verified_vl') or {}
+        verified_set = set(rv.get('verified_titles') or car.get('verified_titles') or [])
         scored = []
         ok_count = 0
         hq_count = 0
