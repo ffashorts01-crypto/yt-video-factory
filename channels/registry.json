@@ -153,8 +153,8 @@
       "timezone": "Europe/Berlin",
       "cadence_days": 3,
       "next_episode": 7,
-      "next_publish_date": "2026-12-26",
-      "last_scheduled_date": "2026-12-23",
+      "next_publish_date": "2026-12-29",
+      "last_scheduled_date": "2026-12-26",
       "episodes": [
         {
           "ep": 1,
@@ -242,6 +242,28 @@
             "CargoLifter AG",
             "Philipp Holzmann AG",
             "Wirecard AG"
+          ]
+        },
+        {
+          "ep": 3,
+          "slug": "ep03_10_geheime_deutsche_weltmarktf_hrer_die_",
+          "title": "10 unsichtbare deutsche Weltmeister – die echten Champions",
+          "url": null,
+          "publish_date": "2026-12-26",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "built",
+          "items": [
+            "Putzmeister GmbH",
+            "Gerresheimer AG",
+            "Herrenknecht AG",
+            "B. Braun Melsungen AG",
+            "Rohde & Schwarz GmbH & Co. KG",
+            "Sartorius AG",
+            "Heraeus Holding GmbH",
+            "Krones AG",
+            "Festo SE & Co. KG",
+            "Carl Zeiss AG"
           ]
         }
       ]
