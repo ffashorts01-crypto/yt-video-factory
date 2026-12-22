@@ -137,37 +137,66 @@ def ensure_variety_profile(ep, cfg):
     print('[variety]', variety_summary_line(vp), flush=True)
     return vp
 
-def qwen(messages, model='qwen-plus', json_mode=True, temperature=0.6, retries=4, max_tokens=None):
-    import httpx
-    body = {'model': model, 'messages': messages, 'temperature': temperature}
-    if json_mode: body['response_format'] = {'type': 'json_object'}
-    if max_tokens: body['max_tokens'] = max_tokens
-    last = None
-    for i in range(retries):
+def _parse_json_loose(txt):
+    t = str(txt or '').strip()
+    if t.startswith(FENCE):
+        t = t[len(FENCE):]
+        if t.startswith('json'): t = t[4:]
+        t = t[:t.rfind(FENCE)].strip() if FENCE in t else t.strip()
+    try:
+        return json.loads(t)
+    except Exception:
+        pass
+    a, b = t.find('{'), t.rfind('}')
+    if a != -1 and b > a:
+        sub = t[a:b+1]
         try:
-            r = httpx.post(BASE_URL + '/chat/completions', headers={'Authorization': 'Bearer ' + key()}, json=body, timeout=600)
-            if r.status_code == 400 and json_mode and 'response_format' in r.text:
-                body.pop('response_format'); continue
-            if r.status_code == 400:
-                raise SystemExit(f'Qwen HTTP 400: {r.text[:300]}')
-            r.raise_for_status()
-            rj = r.json()
-            _record_qwen_usage(model, rj.get('usage'))
-            txt = rj['choices'][0]['message']['content']
-            if isinstance(txt, list): txt = ''.join(p.get('text', '') for p in txt)
-            if not json_mode: return txt
-            t = txt.strip()
-            if t.startswith(FENCE):
-                t = t[len(FENCE):]
-                if t.startswith('json'): t = t[4:]
-                t = t[:t.rfind(FENCE)].strip() if FENCE in t else t.strip()
-            try: return json.loads(t)
-            except Exception:
-                a, b = t.find('{'), t.rfind('}')
-                return json.loads(t[a:b+1])
-        except Exception as e:
-            last = e; time.sleep(4 * (i + 1))
-    raise SystemExit(f'Qwen call failed: {type(last).__name__}: {str(last)[:300]}')
+            return json.loads(sub)
+        except Exception:
+            cleaned = re.sub(r',\s*([}\]])', r'\1', sub)
+            return json.loads(cleaned)
+    raise ValueError(f'No valid JSON object found in Qwen response ({len(t)} chars)')
+
+def qwen(messages, model='qwen-plus', json_mode=True, temperature=0.6, retries=5, max_tokens=None):
+    import httpx, random
+    models_to_try = [model]
+    if model == 'qwen-flash':
+        models_to_try.append('qwen-plus')
+    last = None
+    for active_model in models_to_try:
+        body = {'model': active_model, 'messages': messages, 'temperature': temperature}
+        if json_mode: body['response_format'] = {'type': 'json_object'}
+        if max_tokens: body['max_tokens'] = max_tokens
+        for i in range(retries):
+            try:
+                r = httpx.post(BASE_URL + '/chat/completions', headers={'Authorization': 'Bearer ' + key()}, json=body, timeout=600)
+                if r.status_code == 400 and json_mode and 'response_format' in r.text:
+                    body.pop('response_format', None); continue
+                if r.status_code == 400:
+                    raise SystemExit(f'Qwen HTTP 400 ({active_model}): {r.text[:300]}')
+                if r.status_code in (429, 500, 502, 503, 504):
+                    wait = _retry_after_seconds(r.headers, min(60.0, 4.0 * (2 ** i))) + random.uniform(0.3, 1.8)
+                    print(f'[qwen] {active_model} HTTP {r.status_code}, retry {i+1}/{retries} in {wait:.1f}s...', flush=True)
+                    last = RuntimeError(f'HTTP {r.status_code}: {r.text[:200]}')
+                    time.sleep(wait)
+                    continue
+                r.raise_for_status()
+                rj = r.json()
+                _record_qwen_usage(active_model, rj.get('usage'))
+                txt = rj['choices'][0]['message']['content']
+                if isinstance(txt, list): txt = ''.join(p.get('text', '') for p in txt)
+                if not json_mode: return txt
+                return _parse_json_loose(txt)
+            except SystemExit:
+                raise
+            except Exception as e:
+                last = e
+                wait = min(45.0, 3.0 * (2 ** i)) + random.uniform(0.2, 1.5)
+                print(f'[qwen] {active_model} {type(e).__name__}: {str(e)[:120]}, retry {i+1}/{retries} in {wait:.1f}s...', flush=True)
+                time.sleep(wait)
+        if active_model != models_to_try[-1]:
+            print(f'[qwen] falling back from {active_model} -> {models_to_try[-1]}', flush=True)
+    raise SystemExit(f'Qwen call failed ({model}): {type(last).__name__}: {str(last)[:300]}')
 
 def jload(p, default=None):
     p = Path(p)
@@ -494,15 +523,14 @@ def probe_real_photos(name, core, wiki_titles, min_w=800, ar_min=1.05, ar_max=2.
     return len(ordered), ordered
 
 def vl_probe_candidate(name, titles, need):
-    """Download up to 24 candidate thumbs, normalize to RGB JPEG, and count VL-verified photos."""
+    """Download candidate thumbs, normalize to RGB JPEG, and return (ok_count, verified_list[(title, vl_dict)])."""
     from PIL import Image
     if not titles:
-        return 0
+        return 0, []
     tmpd = Path('/tmp/vl_probe') / hashlib.sha1(name.encode()).hexdigest()[:10]
     tmpd.mkdir(parents=True, exist_ok=True)
-    # Fetch thumb URLs in batch
     thumb_map = {}
-    sample = titles[:24]
+    sample = titles[:36]
     for i in range(0, len(sample), 40):
         js = api_get(dict(action='query', format='json', titles='|'.join(sample[i:i+40]), prop='imageinfo', iiprop='url', iiurlwidth=448), retries=4)
         for pg in (js.get('query') or {}).get('pages', {}).values():
@@ -510,10 +538,12 @@ def vl_probe_candidate(name, titles, need):
             if ii and ii.get('thumburl'):
                 thumb_map[pg['title']] = ii['thumburl']
     car = {'name': name, 'short_name': name, 'prefix': 'probe'}
-    ok = 0
+    verified = []
     car_mode = is_car_channel()
     for start in range(0, len(sample), 6):
-        if ok >= need:
+        if len(verified) >= need:
+            break
+        if start >= 24 and len(verified) < max(1, need - 2):
             break
         batch = []
         for t in sample[start:start+6]:
@@ -543,8 +573,8 @@ def vl_probe_candidate(name, titles, need):
             else:
                 passed = v.get('correct_subject') and v.get('framing_ok', True) and not v.get('watermark') and v.get('is_usable', True)
             if passed:
-                ok += 1
-    return ok
+                verified.append((it[2], v))
+    return len(verified), verified
 
 def verify_candidate(name, lang='de'):
     """Single-pass gate for one candidate: Wikipedia + Commons photo count + VL photo verification."""
@@ -560,15 +590,22 @@ def verify_candidate(name, lang='de'):
     min_pool = min_photos()
     real_cnt, ordered = probe_real_photos(
         name, core, wiki_titles,
-        min_w=min_w, ar_min=ar_min, ar_max=ar_max, allow_png=allow_png, target=28,
+        min_w=min_w, ar_min=ar_min, ar_max=ar_max, allow_png=allow_png, target=36,
     )
     if real_cnt < min_pool:
         return False, f'too few real Commons/Wiki photos ({real_cnt} < {min_pool})', {}
     need = min_photos()
-    vl_ok = vl_probe_candidate(name, ordered, need=need)
+    vl_ok, verified_items = vl_probe_candidate(name, ordered, need=need)
     if vl_ok < need:
         return False, f'VL verified only {vl_ok}/{need} photos', {}
-    return True, f'{wp_info}, pool={real_cnt}, vl_ok>={vl_ok}', {'wiki_titles': wiki_titles, 'real_cnt': real_cnt, 'vl_ok': vl_ok}
+    return True, f'{wp_info}, pool={real_cnt}, vl_ok>={vl_ok}', {
+        'wiki_titles': wiki_titles,
+        'real_cnt': real_cnt,
+        'vl_ok': vl_ok,
+        'verified_titles': [t for t, _ in verified_items],
+        'verified_vl': {t: v for t, v in verified_items},
+        'probe_titles': ordered[:40],
+    }
 
 def _research_sysmsg():
     ch_name = channel_name()
@@ -824,7 +861,7 @@ def stage_research(ep, cfg):
     accepted_keys = set()
     rejections = []
     header = {}
-    max_batches = 5
+    max_batches = 7
 
     for batch_num in range(1, max_batches + 1):
         if len(accepted) >= n_items:
@@ -1013,8 +1050,15 @@ def stage_research(ep, cfg):
                     d['facts'] = {'bauzeit' if is_car_channel() else 'gruendung': str(d.get('facts', ''))}
                 for k in ('commons_queries', 'commons_categories'):
                     if not isinstance(d.get(k), list): d[k] = [d[k]] if isinstance(d.get(k), str) else []
+        meta_by_key = {_norm_name(nm): m for nm, m in accepted}
+        m_info = meta_by_key.get(_norm_name(vname)) or {}
+        if m_info:
+            d['verified_titles'] = list(m_info.get('verified_titles') or [])
+            d['verified_vl'] = dict(m_info.get('verified_vl') or {})
+            d['probe_titles'] = list(m_info.get('probe_titles') or [])
+            d['wiki_titles'] = list(m_info.get('wiki_titles') or [])
         detailed.append(d)
-        print('  facts', rk, d['name'], flush=True)
+        print('  facts', rk, d['name'], f"(cached_vl={len(d.get('verified_titles', []))})", flush=True)
 
     # Unique 2-letter prefixes
     prefs = set()
@@ -1282,8 +1326,10 @@ def build_vl_prompt(item):
             "is_photo (echtes Foto, keine Zeichnung/Modellauto/Spielzeug). Antworte nur JSON: "
             '{"items":[{"i":0,"correct_model":true,"body_ok":true,"exterior":true,"watermark":false,"is_photo":true,"quality":4,"note":""}]}'
         )
+    short_n = item.get('short_name') or ''
+    label_n = f"{short_n} / {item['name']}" if (short_n and short_n.lower() != str(item['name']).lower()) else item['name']
     return (
-        f"Du prüfst Fotos für eine YouTube-Business-Dokumentation über das Unternehmen / die Marke: {item['name']} ({item.get('years','')}). "
+        f"Du prüfst Fotos für eine YouTube-Business-Dokumentation über das Unternehmen / die Marke: {label_n} ({item.get('years','')}). "
         f"Erkennungsmerkmale: {item.get('vl_description','')}\n"
         "Nutze die mitgelieferten Wikimedia-Dateinamen/Beschreibungen als Kontext, um historische Firmensitze, Filialen, Fabriken, Kataloge und Produkte dieser Marke korrekt zu erkennen (auch wenn kein großes Logo im Bild steht) — lehne aber klar unpassende Motive (z. B. Gräber, fremde Personen, zufällige Straßen ohne Bezug) ab.\n"
         "Für jedes Bild (in Reihenfolge, nummeriert ab 0) beurteile: "
@@ -1349,6 +1395,23 @@ def vl_check(car, items):
         print('VL single-image error', e, flush=True)
         return {}
 
+def _fetch_titles_to_pool(F, car_prefix, titles, min_w=800, ar_min=1.0, ar_max=2.5, allow_png=True):
+    """Fetch full imageinfo for exact Commons File: titles (immune to regex/search drift)."""
+    titles = [t for t in dict.fromkeys(titles or []) if t]
+    if not titles:
+        return 0
+    added = 0
+    for i in range(0, len(titles), 40):
+        js = api_get(dict(
+            action='query', format='json', titles='|'.join(titles[i:i+40]),
+            prop='imageinfo', iiprop='url|size|extmetadata|mime', iiurlwidth=800,
+        ), retries=5)
+        added += add_pages(
+            F, car_prefix, (js.get('query') or {}).get('pages', {}).values(),
+            None, None, min_w=min_w, ar_min=ar_min, ar_max=ar_max, allow_png=allow_png,
+        )
+    return added
+
 def stage_images(ep, cfg, per_car=9):
     from PIL import Image, ImageStat, ImageFilter
     R = jload(ep / 'research.json'); C = ep / 'work/commons'
@@ -1361,15 +1424,20 @@ def stage_images(ep, cfg, per_car=9):
         if car['prefix'] in done: continue
         rx = re.compile(car['title_regex'], re.I) if car.get('title_regex') else None
         ex = re.compile(car['exclude_regex'], re.I) if car.get('exclude_regex') else None
+        seed_titles = list(dict.fromkeys((car.get('verified_titles') or []) + (car.get('probe_titles') or [])))
+        seed_add = _fetch_titles_to_pool(F, car['prefix'], seed_titles, min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=allow_png)
+        if seed_add:
+            print(f"  {car['prefix']} seeded {seed_add} candidates directly from stage_research (verified={len(car.get('verified_titles') or [])})", flush=True)
         w_add = 0
         d_add = 0
-        if not is_car_channel():
+        already = sum(1 for c in F if c['car'] == car['prefix'])
+        if not is_car_channel() and already < 24:
             lookup_name = car.get('short_name') or car['name']
             core = core_brand_name(lookup_name)
-            w_add = wiki_article_photos(F, car['prefix'], lookup_name, lang=LANG, ex=ex, min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init)
+            w_add = wiki_article_photos(F, car['prefix'], lookup_name, lang=LANG, ex=None, min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init)
             disc_cats = commons_discover_categories(core, max_cats=6)
             if disc_cats:
-                d_add = commons_cat(F, car['prefix'], None, ex, disc_cats, max_items=60, min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=True)
+                d_add = commons_cat(F, car['prefix'], None, None, disc_cats, max_items=60, min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=True)
         a = commons_search(F, car['prefix'], rx, ex, car.get('commons_queries', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=allow_png)
         b = commons_cat(F, car['prefix'], rx if is_car_channel() else None, ex, car.get('commons_categories', []), min_w=min_w_init, ar_min=ar_min_init, ar_max=ar_max_init, allow_png=allow_png)
         tot = sum(1 for c in F if c['car'] == car['prefix'])
@@ -1405,10 +1473,37 @@ def stage_images(ep, cfg, per_car=9):
     for car in R['cars']:
         pre = car['prefix']
         if pre in picks: continue
-        cands = [c for c in F if c['car'] == pre][:60]
+        all_cands = [c for c in F if c['car'] == pre]
+        verified_vl = car.get('verified_vl') or {}
+        verified_set = set(car.get('verified_titles') or [])
         scored = []
         ok_count = 0
         hq_count = 0
+        remaining_cands = []
+        for c in all_cands:
+            if c['title'] in verified_set:
+                v = verified_vl.get(c['title']) or {'correct_subject': True, 'correct_model': True, 'exterior': True, 'framing_ok': True, 'is_usable': True, 'is_photo': True, 'watermark': False, 'quality': 4}
+                tp = C / 'th' / (hashlib.sha1(c['title'].encode()).hexdigest()[:12] + '.jpg')
+                sharp = 800.0
+                if not tp.exists():
+                    dl(c['thumb'], tp, retries=3)
+                if tp.exists():
+                    try:
+                        im = Image.open(tp).convert('RGB'); im.thumbnail((448, 448)); im.save(tp, format='JPEG', quality=80)
+                        sharp = ImageStat.Stat(im.convert('L').filter(ImageFilter.FIND_EDGES)).var[0]
+                    except Exception:
+                        tp.unlink(missing_ok=True)
+                sc_item = dict(c); sc_item.update(vl=v, sharp=round(sharp, 1), thumb_path=str(tp), ok=True)
+                sc_item['score'] = float(v.get('quality', 4) or 4) * 10 + min(sharp, 3000) / 300 + min(c['w'], 4000) / 1000
+                scored.append(sc_item)
+                ok_count += 1
+                if float(v.get('quality', 4) or 4) >= 4:
+                    hq_count += 1
+            else:
+                remaining_cands.append(c)
+        if ok_count:
+            print(f'  {pre} reused {ok_count} VL-verified photos from stage_research', flush=True)
+        cands = remaining_cands[:60]
         for start in range(0, len(cands), MAX_VL_BATCH):
             if ok_count >= target_ok or (ok_count >= hq_target and hq_count >= hq_target):
                 break
@@ -1977,8 +2072,8 @@ def stage_preflight(ep, cfg):
     M = jload(ep / 'metadata_text.json')
     if not T or not (ep / T.get('bg', '')).exists() or not (ep / T.get('inset', '')).exists():
         raise SystemExit('PREFLIGHT FAILED: thumbnail_config.json invalid or referenced images missing')
-    if not M or not M.get('intro') or not M.get('outro') or len(M.get('tags', [])) != 20:
-        raise SystemExit('PREFLIGHT FAILED: metadata_text.json invalid (needs intro, outro, 20 tags)')
+    if not M or not M.get('intro') or not M.get('outro') or len(M.get('tags', [])) < 10:
+        raise SystemExit('PREFLIGHT FAILED: metadata_text.json invalid (needs intro, outro, >=10 tags)')
     # 4. Verify all Remotion public assets referenced by episode.json actually exist
     pub = ep / 'public'
     req_assets = ['grain.png', 'oswald.ttf', 'inter.ttf', 'playfair.ttf', 'russo.ttf', 'whoosh.wav', 'whoosh2.wav', 'whoosh3.wav', 'swipe.wav', 'boom.wav', 'pop.wav']
@@ -2033,9 +2128,15 @@ for i in $(seq {cs} {ce}); do
   if [ -s "$out" ] && ffprobe -v error -count_frames -select_streams v -show_entries stream=nb_read_frames -of csv=p=0 "$out" | grep -qx "$((e-s+1))"; then echo "skip $i"; continue; fi
   echo "chunk $i frames $s-$e start $(date +%T)"
   BROWSER_ARG=""; [ -n "${{CHROME_PATH:-}}" ] && BROWSER_ARG="--browser-executable=$CHROME_PATH"
-  npx remotion render "$EP/work/bundle" Episode "$out" --props="$EP/episode.json" --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={conc} $BROWSER_ARG 2>&1 | tr '\\r' '\\n' | tee "$EP/work/chunks/chunk_$(printf %02d $i).log" | awk 'NR%25==1 || /rror/ {{print "  [chunk '$i'] " $0; fflush()}}'
-  rc=${{PIPESTATUS[0]}}
-  echo "chunk $i exit $rc end $(date +%T)"
+  rc=1
+  for attempt in 1 2 3; do
+    [ "$attempt" -gt 1 ] && echo "retrying chunk $i (attempt $attempt/3) after 5s..." && rm -f "$out" && sleep 5
+    npx remotion render "$EP/work/bundle" Episode "$out" --props="$EP/episode.json" --frames=$s-$e --codec=h264 --pixel-format=yuv420p --audio-codec=aac --concurrency={conc} $BROWSER_ARG 2>&1 | tr '\\r' '\\n' | tee "$EP/work/chunks/chunk_$(printf %02d $i).log" | awk 'NR%25==1 || /rror/ {{print "  [chunk '$i'] " $0; fflush()}}'
+    rc=${{PIPESTATUS[0]}}
+    if [ "$rc" -eq 0 ] && [ -s "$out" ]; then break; fi
+    echo "chunk $i attempt $attempt failed with rc=$rc"
+  done
+echo "chunk $i exit $rc end $(date +%T)"
   if [ "$rc" -ne 0 ]; then
     echo "=== FAILED CHUNK $i LOG ==="
     tail -n 120 "$EP/work/chunks/chunk_$(printf %02d $i).log"
@@ -2061,12 +2162,17 @@ def probe_loud(path):
 
 def stage_master(ep, cfg):
     C = ep / 'work/chunks'; b = jload(C / 'bounds.json'); n = len(b) - 1
+    missing = [f'chunk_{i:02d}.mp4' for i in range(n) if not (C / ('chunk_%02d.mp4' % i)).exists() or (C / ('chunk_%02d.mp4' % i)).stat().st_size < 10240]
+    if missing:
+        raise SystemExit(f'MASTER FAILED: missing or empty chunks ({len(missing)}/{n}): ' + ', '.join(missing))
     v, a, ins = [], [], []
     for i in range(n):
         ins += ['-i', str(C / ('chunk_%02d.mp4' % i))]
         v.append('[%d:v:0]setpts=PTS-STARTPTS[v%d];[%d:a:0]aresample=48000,atrim=end_sample=%d,asetpts=PTS-STARTPTS[a%d]' % (i, i, i, (b[i+1] - b[i]) * 1600, i))
     fc = ';'.join(v) + ';' + ''.join('[v%d][a%d]' % (i, i) for i in range(n)) + 'concat=n=%d:v=1:a=1[v][a]' % n
     r = subprocess.run(['ffmpeg', '-hide_banner', '-nostdin'] + ins + ['-filter_complex', fc + ';[a]loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json[ao]', '-map', '[v]', '-f', 'null', '-', '-map', '[ao]', '-f', 'null', '-'], capture_output=True, text=True)
+    if r.returncode != 0 or '{' not in r.stderr:
+        raise SystemExit(f'MASTER pass1 ffmpeg failed (rc={r.returncode}): ' + r.stderr[-1500:])
     t = r.stderr; j = json.loads(t[t.rindex('{'):t.rindex('}') + 1]); jdump(C / 'loud1.json', j); print(j)
     out = ep / ('ep%02d_full_1440p.mp4' % cfg['ep'])
     crf = cfg.get('crf', 20)

@@ -1,4 +1,5 @@
 name: Build episode
+run-name: "${{ inputs.channel }} ep${{ inputs.episode }} (${{ inputs.language }}) — ${{ inputs.topic }}"
 
 on:
   workflow_dispatch:
@@ -194,7 +195,11 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           TAG="${{ inputs.channel }}-ep${{ needs.prepare.outputs.ep }}-${{ needs.prepare.outputs.lang }}-${{ github.run_number }}"
-          gh release create "$TAG" --title "$TAG" --notes "${{ inputs.topic }}" "$EP_DIR"/*.mp4 "$EP_DIR"/thumbnail_ep*.png "$EP_DIR"/youtube_metadata.json "$EP_DIR"/description_yt.txt
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber "$EP_DIR"/*.mp4 "$EP_DIR"/thumbnail_ep*.png "$EP_DIR"/youtube_metadata.json "$EP_DIR"/description_yt.txt
+          else
+            gh release create "$TAG" --title "$TAG" --notes "${{ inputs.topic }}" "$EP_DIR"/*.mp4 "$EP_DIR"/thumbnail_ep*.png "$EP_DIR"/youtube_metadata.json "$EP_DIR"/description_yt.txt
+          fi
       - name: Upload to YouTube
         if: ${{ inputs.upload_to_youtube }}
         env:
