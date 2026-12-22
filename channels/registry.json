@@ -153,8 +153,8 @@
       "timezone": "Europe/Berlin",
       "cadence_days": 3,
       "next_episode": 7,
-      "next_publish_date": "2026-12-29",
-      "last_scheduled_date": "2026-12-26",
+      "next_publish_date": "2027-01-01",
+      "last_scheduled_date": "2026-12-29",
       "episodes": [
         {
           "ep": 1,
@@ -264,6 +264,28 @@
             "Krones AG",
             "Festo SE & Co. KG",
             "Carl Zeiss AG"
+          ]
+        },
+        {
+          "ep": 4,
+          "slug": "ep04_10_verschwundene_deutsche_supermarkt_und",
+          "title": "10 tote Supermärkte: Deutsche Handelsriesen, die verschwanden",
+          "url": null,
+          "publish_date": "2026-12-29",
+          "publish_time": "17:00",
+          "language": "de",
+          "status": "built",
+          "items": [
+            "Tietz Warenhaus AG",
+            "Kaufhalle GmbH",
+            "Hertie Waren- und Kaufhaus GmbH",
+            "Konsum (DDR)",
+            "Handelsorganisation (DDR)",
+            "Real GmbH & Co. OHG",
+            "Kaiser's Tengelmann GmbH & Co. KG",
+            "Bolle GmbH & Co. KG",
+            "co op AG",
+            "Ihr Platz GmbH"
           ]
         }
       ]
