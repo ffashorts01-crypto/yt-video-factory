@@ -19,9 +19,9 @@
       "publish_time": "17:00",
       "timezone": "Europe/Berlin",
       "cadence_days": 3,
-      "next_episode": 7,
-      "next_publish_date": "2027-01-04",
-      "last_scheduled_date": "2027-01-01",
+      "next_episode": 8,
+      "next_publish_date": "2027-01-07",
+      "last_scheduled_date": "2027-01-04",
       "episodes": [
         {
           "ep": 1,
@@ -142,6 +142,28 @@
             "Nissan Micra (K10)",
             "Seat Ibiza I",
             "Fiat Panda (141)"
+          ]
+        },
+        {
+          "ep": 7,
+          "slug": "ep07_10_forgotten_japanese_kei_cars_that_defi",
+          "title": "10 Kult-Kei Cars That Owned Tokyo Streets",
+          "url": null,
+          "publish_date": "2027-01-04",
+          "publish_time": "17:00",
+          "language": "en",
+          "status": "built",
+          "items": [
+            "Suzuki Fronte SS30/SS40",
+            "Mitsubishi Minica Dangan ZZ",
+            "Daihatsu Mira L200",
+            "Mazda Carol HB12",
+            "Subaru Vivio RX-R",
+            "Daihatsu Move L90",
+            "Honda Today JA4",
+            "Suzuki Alto Works RS/X (CA71)",
+            "Honda Beat PA0",
+            "Suzuki Cappuccino EA11R"
           ]
         }
       ]
