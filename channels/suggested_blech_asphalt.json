@@ -65,72 +65,206 @@
           ]
         }
       ]
+    },
+    {
+      "generated_at": "2026-12-22T11:58:03Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "10 Forgotten Japanese Kei Cars That Defined 80s & 90s Urban Life",
+          "topic": "Forgotten Japanese kei cars from the 1980s and 1990s",
+          "why": "These tiny, tax-advantaged Japanese icons were engineering marvels of efficiency and charm—but rarely seen outside Japan, making them rare gems for global Youngtimer fans.",
+          "example_items": [
+            "Suzuki Cappuccino",
+            "Honda Beat",
+            "Mazda Autozam AZ-1",
+            "Daihatsu Midget II",
+            "Subaru Vivio"
+          ]
+        },
+        {
+          "title": "10 Iconic European Hot Hatches That Rewrote Performance Rules in the 80s & 90s",
+          "topic": "Iconic European hot hatches from the 1980s and 1990s",
+          "why": "Before turbocharged SUVs dominated, these nimble, driver-focused hatchbacks delivered raw fun and rally-bred credibility on everyday roads.",
+          "example_items": [
+            "Volkswagen Golf GTI Mk2",
+            "Ford Escort RS Cosworth",
+            "Peugeot 205 GTI",
+            "Renault 5 Alpine",
+            "Opel Kadett GSi 16V"
+          ]
+        },
+        {
+          "title": "10 Cult Off-Road Legends That Were Never Sold in the USA — But Changed Everything Else",
+          "topic": "Cult off-road vehicles never officially sold in the United States",
+          "why": "These rugged, ingenious machines conquered continents outside America—yet remain obscure to most US audiences despite their legendary status worldwide.",
+          "example_items": [
+            "Toyota Mega Cruiser",
+            "Land Rover Discovery Series I (non-US spec)",
+            "Suzuki Jimny SJ413 (European/Japanese market)",
+            "Lada Niva 2121",
+            "Mitsubishi Pajero Mini"
+          ]
+        },
+        {
+          "title": "10 Obscure 80s & 90s Concept Cars That Actually Made It Into Production",
+          "topic": "Production cars that started as radical 1980s or 1990s concept vehicles",
+          "why": "Unlike most show-car fantasies, these ten wild concepts defied convention—and rolled off assembly lines with minimal compromise.",
+          "example_items": [
+            "Renault Twingo I",
+            "Audi Avus Quattro",
+            "Volkswagen W12 Syncro",
+            "Citroën Xsara",
+            "Nissan MID4 II"
+          ]
+        },
+        {
+          "title": "10 Unlikely Luxury Sedans That Hid Surprising Performance Under Elegant Badges",
+          "topic": "Luxury sedans from the 1980s and 1990s with hidden performance credentials",
+          "why": "While marketed as refined chauffeur-driven cruisers, these stately four-doors packed motorsport DNA, all-wheel drive, or secret turbo muscle beneath their conservative styling.",
+          "example_items": [
+            "BMW 735i (E32)",
+            "Mercedes-Benz 500 E",
+            "Jaguar XJ220 (road-going variant development lineage)",
+            "Audi S4 (C4)",
+            "Volvo 850 R"
+          ]
+        }
+      ]
     }
   ],
   "latest": {
-    "generated_at": "2026-12-22T11:56:43Z",
+    "generated_at": "2026-12-22T11:58:03Z",
     "language": "en",
     "topics": [
       {
-        "title": "10 Kult-Fließheck-Autos der 80er & 90er, die Sportlichkeit und Raumgefühl vereinten",
-        "topic": "kult-fliessheck-80s90s",
-        "why": "Fließheck-Modelle like the VW Passat B3, Ford Sierra, and Opel Vectra A defined a distinctive aerodynamic silhouette and practical elegance — underrepresented in current top10 lists.",
+        "title": "10 Forgotten Japanese Kei Cars That Defined 80s & 90s Urban Life",
+        "topic": "Forgotten Japanese kei cars from the 1980s and 1990s",
+        "why": "These tiny, tax-advantaged Japanese icons were engineering marvels of efficiency and charm—but rarely seen outside Japan, making them rare gems for global Youngtimer fans.",
         "example_items": [
-          "VW Passat B3 (1988–1993)",
-          "Ford Sierra MkII (1987–1993)",
-          "Opel Vectra A Caravan (1990–1995)",
-          "Audi 80 B3 (1986–1991)",
-          "Renault 21 Turbo (1986–1994)"
+          "Suzuki Cappuccino",
+          "Honda Beat",
+          "Mazda Autozam AZ-1",
+          "Daihatsu Midget II",
+          "Subaru Vivio"
         ]
       },
       {
-        "title": "10 Kult-Allrad-Limousinen der 80er & 90er, die Winterstraßen beherrschten – ohne SUV-Label",
-        "topic": "kult-allrad-limousine-80s90s",
-        "why": "Before SUVs dominated, premium and mainstream all-wheel-drive sedans like the Audi Quattro derivatives and Subaru Legacy offered rally-bred traction — a niche blend of luxury, utility, and engineering nostalgia.",
+        "title": "10 Iconic European Hot Hatches That Rewrote Performance Rules in the 80s & 90s",
+        "topic": "Iconic European hot hatches from the 1980s and 1990s",
+        "why": "Before turbocharged SUVs dominated, these nimble, driver-focused hatchbacks delivered raw fun and rally-bred credibility on everyday roads.",
         "example_items": [
-          "Audi 100 Quattro (1988–1991)",
-          "Subaru Legacy GT (1990–1993)",
-          "VW Passat Syncro (1986–1991)",
-          "Toyota Camry All-Trac (1988–1991)",
-          "Saab 9000 CS Aero (1991–1993)"
+          "Volkswagen Golf GTI Mk2",
+          "Ford Escort RS Cosworth",
+          "Peugeot 205 GTI",
+          "Renault 5 Alpine",
+          "Opel Kadett GSi 16V"
         ]
       },
       {
-        "title": "10 Kult-Minivans der 80er & 90er, die den Familienalltag revolutionierten – lange vor dem MPV-Hype",
-        "topic": "kult-minivan-80s90s",
-        "why": "Pioneering multi-purpose vehicles like the Renault Espace I, VW Sharan prototype predecessors, and early Chrysler minivans reshaped family mobility — yet remain overlooked in nostalgic automotive roundups.",
+        "title": "10 Cult Off-Road Legends That Were Never Sold in the USA — But Changed Everything Else",
+        "topic": "Cult off-road vehicles never officially sold in the United States",
+        "why": "These rugged, ingenious machines conquered continents outside America—yet remain obscure to most US audiences despite their legendary status worldwide.",
         "example_items": [
-          "Renault Espace I (1984–1991)",
-          "Chrysler Voyager (1984–1990)",
-          "Ford Aerostar (1986–1997)",
-          "Mazda MPV (1988–1999)",
-          "Lancia Zeta (1991–1994)"
+          "Toyota Mega Cruiser",
+          "Land Rover Discovery Series I (non-US spec)",
+          "Suzuki Jimny SJ413 (European/Japanese market)",
+          "Lada Niva 2121",
+          "Mitsubishi Pajero Mini"
         ]
       },
       {
-        "title": "10 Kult-Design-Kooperationen der 80er & 90er: Autos, die Italien, Deutschland und Japan gemeinsam erschufen",
-        "topic": "kult-design-kooperationen-80s90s",
-        "why": "Cross-border collaborations — like the Fiat Uno-based Lancia Y10, BMW-designed Rover 200, or Isuzu-BMW joint ventures — produced unique hybrids that reflect a fascinating era of shared engineering and styling ambition.",
+        "title": "10 Obscure 80s & 90s Concept Cars That Actually Made It Into Production",
+        "topic": "Production cars that started as radical 1980s or 1990s concept vehicles",
+        "why": "Unlike most show-car fantasies, these ten wild concepts defied convention—and rolled off assembly lines with minimal compromise.",
         "example_items": [
-          "Lancia Y10 (1985–1995)",
-          "Rover 200 (1989–1995)",
-          "Isuzu Piazza / Impulse (1981–1991)",
-          "Citroën BX 16V (1987–1993)",
-          "Alfa Romeo Arna (1983–1987)"
+          "Renault Twingo I",
+          "Audi Avus Quattro",
+          "Volkswagen W12 Syncro",
+          "Citroën Xsara",
+          "Nissan MID4 II"
         ]
       },
       {
-        "title": "10 Kult-Import-Sportler der 80er & 90er, die in Europa als Geheimtipp galten – aber nie Mainstream wurden",
-        "topic": "kult-import-sportler-80s90s",
-        "why": "Rare, non-German/Japanese performance cars like the Lotus Excel, TVR Griffith prototype-era models, or Daewoo LeMans RS offered thrilling alternatives to the usual suspects — embodying forgotten enthusiast passion and import curiosity.",
+        "title": "10 Unlikely Luxury Sedans That Hid Surprising Performance Under Elegant Badges",
+        "topic": "Luxury sedans from the 1980s and 1990s with hidden performance credentials",
+        "why": "While marketed as refined chauffeur-driven cruisers, these stately four-doors packed motorsport DNA, all-wheel drive, or secret turbo muscle beneath their conservative styling.",
         "example_items": [
-          "Lotus Excel (1982–1992)",
-          "TVR S-Series (1986–1993)",
-          "Daewoo LeMans RS (1986–1994)",
-          "Monteverdi Hai 650 F1 (1992–1994)",
-          "Zastava Yugo Florida (1991–1995)"
+          "BMW 735i (E32)",
+          "Mercedes-Benz 500 E",
+          "Jaguar XJ220 (road-going variant development lineage)",
+          "Audi S4 (C4)",
+          "Volvo 850 R"
         ]
       }
     ]
+  },
+  "by_language": {
+    "en": {
+      "generated_at": "2026-12-22T11:58:03Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "10 Forgotten Japanese Kei Cars That Defined 80s & 90s Urban Life",
+          "topic": "Forgotten Japanese kei cars from the 1980s and 1990s",
+          "why": "These tiny, tax-advantaged Japanese icons were engineering marvels of efficiency and charm—but rarely seen outside Japan, making them rare gems for global Youngtimer fans.",
+          "example_items": [
+            "Suzuki Cappuccino",
+            "Honda Beat",
+            "Mazda Autozam AZ-1",
+            "Daihatsu Midget II",
+            "Subaru Vivio"
+          ]
+        },
+        {
+          "title": "10 Iconic European Hot Hatches That Rewrote Performance Rules in the 80s & 90s",
+          "topic": "Iconic European hot hatches from the 1980s and 1990s",
+          "why": "Before turbocharged SUVs dominated, these nimble, driver-focused hatchbacks delivered raw fun and rally-bred credibility on everyday roads.",
+          "example_items": [
+            "Volkswagen Golf GTI Mk2",
+            "Ford Escort RS Cosworth",
+            "Peugeot 205 GTI",
+            "Renault 5 Alpine",
+            "Opel Kadett GSi 16V"
+          ]
+        },
+        {
+          "title": "10 Cult Off-Road Legends That Were Never Sold in the USA — But Changed Everything Else",
+          "topic": "Cult off-road vehicles never officially sold in the United States",
+          "why": "These rugged, ingenious machines conquered continents outside America—yet remain obscure to most US audiences despite their legendary status worldwide.",
+          "example_items": [
+            "Toyota Mega Cruiser",
+            "Land Rover Discovery Series I (non-US spec)",
+            "Suzuki Jimny SJ413 (European/Japanese market)",
+            "Lada Niva 2121",
+            "Mitsubishi Pajero Mini"
+          ]
+        },
+        {
+          "title": "10 Obscure 80s & 90s Concept Cars That Actually Made It Into Production",
+          "topic": "Production cars that started as radical 1980s or 1990s concept vehicles",
+          "why": "Unlike most show-car fantasies, these ten wild concepts defied convention—and rolled off assembly lines with minimal compromise.",
+          "example_items": [
+            "Renault Twingo I",
+            "Audi Avus Quattro",
+            "Volkswagen W12 Syncro",
+            "Citroën Xsara",
+            "Nissan MID4 II"
+          ]
+        },
+        {
+          "title": "10 Unlikely Luxury Sedans That Hid Surprising Performance Under Elegant Badges",
+          "topic": "Luxury sedans from the 1980s and 1990s with hidden performance credentials",
+          "why": "While marketed as refined chauffeur-driven cruisers, these stately four-doors packed motorsport DNA, all-wheel drive, or secret turbo muscle beneath their conservative styling.",
+          "example_items": [
+            "BMW 735i (E32)",
+            "Mercedes-Benz 500 E",
+            "Jaguar XJ220 (road-going variant development lineage)",
+            "Audi S4 (C4)",
+            "Volvo 850 R"
+          ]
+        }
+      ]
+    }
   }
 }
