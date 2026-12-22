@@ -1,4 +1,5 @@
 name: Suggest topics
+run-name: "Suggest topics: ${{ inputs.channel }} (${{ inputs.language }})"
 
 on:
   workflow_dispatch:

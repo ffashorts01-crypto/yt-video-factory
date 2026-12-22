@@ -46,12 +46,44 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
     if (m === "GET" && path === "suggestions") {
       const ch = url.searchParams.get("channel") || "";
       if (!/^[a-z0-9_-]{2,40}$/.test(ch)) return j({ error: "bad channel" }, 400);
+      const reqLang = url.searchParams.get("language") || "";
       const f = await getFile("channels/suggested_" + ch + ".json");
-      if (f.status !== 200) return j({ generated_at: null, topics: [] });
+      if (f.status !== 200) return j({ generated_at: null, language: reqLang || null, topics: [], available_languages: [] });
       let d: any = {}; try { d = JSON.parse(f.text!); } catch {}
+      const normList = (arr: any) => (Array.isArray(arr) ? arr : [])
+        .map((x: any) => typeof x === "string" ? { title: x, topic: x } : { title: x.title || x.topic || "", topic: x.topic || x.title || "", why: x.why || "", example_items: x.example_items || "" })
+        .filter((x: any) => x.title);
+      const byLang: Record<string, any> = {};
+      if (Array.isArray(d?.history)) {
+        for (const h of d.history) {
+          if (h?.language && Array.isArray(h.topics) && h.topics.length) byLang[h.language] = h;
+        }
+      }
+      if (d?.latest?.language && Array.isArray(d.latest.topics) && d.latest.topics.length) {
+        byLang[d.latest.language] = d.latest;
+      }
+      if (d?.by_language && typeof d.by_language === "object") {
+        for (const [k, v] of Object.entries<any>(d.by_language)) {
+          if (v && Array.isArray(v.topics) && v.topics.length) byLang[k] = v;
+        }
+      }
+      const avail = Object.keys(byLang);
+      if (reqLang && LANGS.includes(reqLang)) {
+        const ent = byLang[reqLang] || null;
+        return j({
+          generated_at: ent?.generated_at || null,
+          language: reqLang,
+          topics: ent ? normList(ent.topics) : [],
+          available_languages: avail,
+        });
+      }
       const src = Array.isArray(d) ? d : d?.latest?.topics || d?.topics || d?.suggestions || [];
-      const topics = src.map((x: any) => typeof x === "string" ? { title: x, topic: x } : { title: x.title || x.topic || "", topic: x.topic || x.title || "", why: x.why || "", example_items: x.example_items || "" }).filter((x: any) => x.title);
-      return j({ generated_at: d?.latest?.generated_at || d?.generated_at || null, language: d?.latest?.language || d?.language || null, topics });
+      return j({
+        generated_at: d?.latest?.generated_at || d?.generated_at || null,
+        language: d?.latest?.language || d?.language || null,
+        topics: normList(src),
+        available_languages: avail,
+      });
     }
     if (m === "GET" && path === "runs") {
       const r = await gh("/actions/runs?per_page=15");

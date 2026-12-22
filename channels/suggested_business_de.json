@@ -173,72 +173,338 @@
           ]
         }
       ]
+    },
+    {
+      "generated_at": "2026-12-22T11:55:09Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "10 German Tech Brands That Defined Analog Living—Then Disappeared Overnight",
+          "topic": "Defunct German consumer electronics and home tech brands from the pre-digital era with iconic hardware, widespread retail presence, and rich visual history.",
+          "why": "These brands built Germany’s analog lifestyle—from cassette decks to cordless phones—but vanished without trace as digital disruption hit, leaving behind a treasure trove of Wikimedia Commons imagery.",
+          "example_items": [
+            "Grundig",
+            "Saba",
+            "Braun Hi-Fi systems",
+            "Loewe",
+            "Telefunken"
+          ]
+        },
+        {
+          "title": "10 Forgotten DACH Department Store Empires That Once Dominated City Centers",
+          "topic": "Major German, Austrian, and Swiss department store chains that anchored urban commerce for decades before collapsing or merging into obscurity.",
+          "why": "Each had flagship architecture, in-house brands, and cultural weight—but fell to consolidation, changing tastes, and e-commerce, offering powerful visual storytelling via historic storefronts and interiors.",
+          "example_items": [
+            "Hertie",
+            "Kaufhof (pre-Galeria)",
+            "Galeria Kaufhof (original regional identity)",
+            "Steffl (Austria)",
+            "Loeb (Switzerland)"
+          ]
+        },
+        {
+          "title": "10 German Fashion Labels That Ruled the 90s Mall—Then Faded From Memory",
+          "topic": "Homegrown German fashion brands that saturated 90s retail environments with distinctive logos, bold cuts, and mass-market appeal before vanishing from shelves.",
+          "why": "They epitomized post-reunification German style and retail confidence—yet left no digital legacy, making their physical artifacts (tags, hangers, catalogs, stores) uniquely photogenic on Wikimedia Commons.",
+          "example_items": [
+            "C&A Own Label (1990s 'C&A Collection')",
+            "Werner Kern",
+            "Schöller",
+            "Rustler",
+            "S. Oliver (early 90s diffusion lines)"
+          ]
+        },
+        {
+          "title": "10 Hidden German Industrial Giants That Supplied the World—But Never Took a Bow",
+          "topic": "Unseen German B2B manufacturers and component suppliers whose precision engineering powered global infrastructure, autos, and aerospace—yet remain anonymous to consumers.",
+          "why": "These Mittelstand ‘silent enablers’ rarely marketed to the public, but their factories, patents, and decades-old machinery are exceptionally well-documented in Wikimedia Commons archives.",
+          "example_items": [
+            "ZF Friedrichshafen (pre-2000 automotive systems)",
+            "Knorr-Bremse (rail & commercial vehicle brakes)",
+            "Bosch Rexroth (hydraulics, 90s era)",
+            "Leybold (vacuum tech)",
+            "Bertrandt (engineering services, 90s industrial clients)"
+          ]
+        },
+        {
+          "title": "10 German Toy & Hobby Brands That Built Childhoods—Then Vanished From Playrooms",
+          "topic": "Iconic German toy, model kit, and hobby brands beloved across Europe in the 80s–90s, now extinct or absorbed beyond recognition.",
+          "why": "Their colorful packaging, detailed scale models, and nostalgic play value generated abundant archival photos—making them perfect for vivid, emotionally resonant documentary visuals.",
+          "example_items": [
+            "Playmobil (pre-1998 standalone subsidiaries)",
+            "Schuco",
+            "Märklin (pre-2000 consumer division)",
+            "Elastolin",
+            "Brio Germany (pre-1999 acquisition)"
+          ]
+        }
+      ]
+    },
+    {
+      "generated_at": "2026-12-22T11:55:23Z",
+      "language": "de",
+      "topics": [
+        {
+          "title": "10 deutsche Technik-Startups der 90er, die mit CD-ROM & ISDN die Zukunft versprachen – und dann im Jahr 2000 verschwanden",
+          "topic": "Deutsche Technik-Startups der 1990er Jahre mit reicher Wikimedia Commons-Bildergeschichte (Büros, Produkte, Werbung, Gründer)",
+          "why": "Diese oft vergessenen Pionierfirmen prägten die digitale Frühphase Deutschlands – mit echten Fotos von Hardware, Software-Boxen, Firmensitzen und Messen wie der CeBIT, aber kaum noch bekannt außerhalb von IT-Archiven.",
+          "example_items": [
+            "SAP AG (frühe Startup-Phase bis 1995)",
+            "Gigaset Communications (früher Siemens HiCom)",
+            "T-Online (als eigenständige Marke vor der Telekom-Integration)",
+            "Fujitsu Siemens Computers (deutsch-japanische Joint Venture mit starkem DACH-Fokus)",
+            "Covisint Deutschland (frühes B2B-Netzwerk für Automobilzulieferer)"
+          ]
+        },
+        {
+          "title": "10 österreichische Industriemarken, die in den 80ern deutschen Markt beherrschten – und heute nur noch in Archiven leben",
+          "topic": "Österreichische Industrie- und Technikmarken mit starkem Vertrieb und Fabrikpräsenz in Deutschland in den 1980er Jahren",
+          "why": "Diese Marken waren in deutschen Werkstätten, Großhändlern und Baukatalogen allgegenwärtig – mit zahlreichen historischen Fotos von Fabriken (z. B. in Linz oder Graz), Produkten und Logos auf deutschem Boden.",
+          "example_items": [
+            "Voest-Alpine Stahl",
+            "Andritz AG",
+            "Böhler-Uddeholm",
+            "Plasser & Theurer",
+            "Kapsch CarrierCom"
+          ]
+        },
+        {
+          "title": "10 Schweizer Luxusuhrenmarken, die in den 90ern deutsche Kaufhäuser eroberten – und dann vom Quartz-Tsunami überrollt wurden",
+          "topic": "Schweizer Uhrenmarken mit deutschem Vertriebsnetz, Flagship-Stores in deutschen Innenstädten und reichem Bildmaterial aus den 1990er Jahren",
+          "why": "Viele dieser Marken hatten eigene Boutiquen bei Karstadt oder Galeria Kaufhof, erschienen regelmäßig in deutschen Uhren-Magazinen und hinterließen ein umfangreiches Fotoarchiv – doch ihr Marktanteil schrumpfte dramatisch nach der Swatch-Ära.",
+          "example_items": [
+            "Eterna",
+            "Rado",
+            "Certina",
+            "Mido",
+            "Hamilton (Schweiz, damals mit starkem DACH-Vertrieb)"
+          ]
+        },
+        {
+          "title": "10 deutsche Möbelketten der 80er & 90er, die mit IKEA konkurrierten – und trotzdem im Möbel-Dschungel untergingen",
+          "topic": "Deutsche Möbelhandelsketten mit eigenen Filialen, Werbekampagnen und Produktlinien in den 1980er und 1990er Jahren",
+          "why": "Diese Ketten prägten das Wohnzimmer-Design einer ganzen Generation – mit dokumentierten Showrooms, Katalogen und Logos, die heute noch gut auf Wikimedia Commons zu finden sind.",
+          "example_items": [
+            "Möbel Wagner",
+            "Möbel Mepa",
+            "Möbel Höffner (frühe Expansion vor 2000)",
+            "Möbel Eiche",
+            "Möbel Römer"
+          ]
+        },
+        {
+          "title": "10 deutsche Sportartikelmarken der 80er, die Olympia, Bundesliga & Schulsport dominierten – und dann vom globalen Brand-Druck zerrieben wurden",
+          "topic": "Deutsche Sportartikelhersteller mit eigenem Markenauftritt, Vereinsausstattungen und nationaler Präsenz vor der Adidas/Nike-Hegemonie",
+          "why": "Diese Marken lieferten Trikots für Bundesliga-Vereine, Turnanzüge für Schulen und Laufschuhe für den Leistungssport – mit vielen authentischen Fotos von Produkten, Teams und Werbeplakaten aus der Zeit.",
+          "example_items": [
+            "Jako",
+            "Uhlsport",
+            "Puma (frühe Phase bis 1990, als noch stark DACH-fokussiert)",
+            "Adidas (frühe 80er vor Globalisierung)",
+            "Hummel (deutsche Lizenzvertriebe & Produktion bis Mitte 90er)"
+          ]
+        }
+      ]
     }
   ],
   "latest": {
-    "generated_at": "2026-12-22T11:49:48Z",
-    "language": "en",
+    "generated_at": "2026-12-22T11:55:23Z",
+    "language": "de",
     "topics": [
       {
-        "title": "10 deutsche Technik-Startups der 90er, die Milliarden wert waren – und dann verschwanden",
-        "topic": "german_90s_tech_startups_collapse",
-        "why": "Focuses on pre-dotcom-bubble German tech ventures with strong Wikimedia Commons photo coverage (office buildings, early websites, product prototypes, press conferences), all DACH-based and vanished before 2003 — no US/global clichés.",
+        "title": "10 deutsche Technik-Startups der 90er, die mit CD-ROM & ISDN die Zukunft versprachen – und dann im Jahr 2000 verschwanden",
+        "topic": "Deutsche Technik-Startups der 1990er Jahre mit reicher Wikimedia Commons-Bildergeschichte (Büros, Produkte, Werbung, Gründer)",
+        "why": "Diese oft vergessenen Pionierfirmen prägten die digitale Frühphase Deutschlands – mit echten Fotos von Hardware, Software-Boxen, Firmensitzen und Messen wie der CeBIT, aber kaum noch bekannt außerhalb von IT-Archiven.",
         "example_items": [
-          "Jamba!",
-          "T-Online International AG",
-          "Freenet AG (early mobile portal era)",
-          "CompuGroup Medical (pre-IPO independent phase)",
-          "SAP Labs Germany spin-offs like 'eClerx Germany' precursor entities"
+          "SAP AG (frühe Startup-Phase bis 1995)",
+          "Gigaset Communications (früher Siemens HiCom)",
+          "T-Online (als eigenständige Marke vor der Telekom-Integration)",
+          "Fujitsu Siemens Computers (deutsch-japanische Joint Venture mit starkem DACH-Fokus)",
+          "Covisint Deutschland (frühes B2B-Netzwerk für Automobilzulieferer)"
         ]
       },
       {
-        "title": "10 vergessene Schweizer & österreichische Handelsmarken, die Deutschland eroberten – und dann aus dem Regal fielen",
-        "topic": "dach_crossborder_retail_brands",
-        "why": "Highlights non-German DACH brands that achieved significant distribution or cultural presence in Germany (e.g., via Karstadt concessions, Aldi Süd imports, or mail-order), now fully discontinued — all with verifiable store signage, catalog scans, and packaging on Wikimedia Commons.",
+        "title": "10 österreichische Industriemarken, die in den 80ern deutschen Markt beherrschten – und heute nur noch in Archiven leben",
+        "topic": "Österreichische Industrie- und Technikmarken mit starkem Vertrieb und Fabrikpräsenz in Deutschland in den 1980er Jahren",
+        "why": "Diese Marken waren in deutschen Werkstätten, Großhändlern und Baukatalogen allgegenwärtig – mit zahlreichen historischen Fotos von Fabriken (z. B. in Linz oder Graz), Produkten und Logos auf deutschem Boden.",
         "example_items": [
-          "Migros 'M-Budget' (Germany launch era, 1998–2005)",
-          "Billa Plus (Austrian premium chain tested in Berlin & Hamburg)",
-          "Denner 'Denner Select' (German pilot stores, 2002–2007)",
-          "Coop Switzerland 'Coop Pronto' test locations in Frankfurt",
-          "Spar Austria 'Spar Top' private label in German Spar co-branded stores"
+          "Voest-Alpine Stahl",
+          "Andritz AG",
+          "Böhler-Uddeholm",
+          "Plasser & Theurer",
+          "Kapsch CarrierCom"
         ]
       },
       {
-        "title": "10 deutsche Industriekomplexe der 80er: Fabriken, die ganze Städte ernährten – und heute nur noch Ruinen sind",
-        "topic": "german_industrial_complex_ruins",
-        "why": "Spotlights iconic, geographically anchored German industrial sites (not just companies) — each with documented factory complexes, worker housing, canteens, and union halls — all with ≥6 Wikimedia Commons photos showing scale, architecture, and abandonment.",
+        "title": "10 Schweizer Luxusuhrenmarken, die in den 90ern deutsche Kaufhäuser eroberten – und dann vom Quartz-Tsunami überrollt wurden",
+        "topic": "Schweizer Uhrenmarken mit deutschem Vertriebsnetz, Flagship-Stores in deutschen Innenstädten und reichem Bildmaterial aus den 1990er Jahren",
+        "why": "Viele dieser Marken hatten eigene Boutiquen bei Karstadt oder Galeria Kaufhof, erschienen regelmäßig in deutschen Uhren-Magazinen und hinterließen ein umfangreiches Fotoarchiv – doch ihr Marktanteil schrumpfte dramatisch nach der Swatch-Ära.",
         "example_items": [
-          "VEB Kombinat Robotron Dresden (Zentrum für Mikroelektronik)",
-          "Krupp-Hüttenwerk Rheinhausen (Meiderich, Oberhausen)",
-          "Bayer-Werk Leverkusen 'Altstadt' (pre-1990 layout)",
-          "Volkswagen Werk Salzgitter (original 1980s assembly hall complex)",
-          "Hoesch AG Dortmund (Phoenix-West site pre-2000 demolition)"
+          "Eterna",
+          "Rado",
+          "Certina",
+          "Mido",
+          "Hamilton (Schweiz, damals mit starkem DACH-Vertrieb)"
         ]
       },
       {
-        "title": "10 deutsche Modeketten der 90er, die mit MTV, Supermodels & Shopping-Malls aufstiegen – und im Internet-Zeitalter verschwanden",
-        "topic": "german_90s_fashion_chains",
-        "why": "Targets fashion retail chains founded or massively expanded in Germany between 1990–1999, with distinct branding, flagship stores, and ad campaigns — all well-documented on Wikimedia Commons (storefronts, mannequins, catalog spreads, runway collabs).",
+        "title": "10 deutsche Möbelketten der 80er & 90er, die mit IKEA konkurrierten – und trotzdem im Möbel-Dschungel untergingen",
+        "topic": "Deutsche Möbelhandelsketten mit eigenen Filialen, Werbekampagnen und Produktlinien in den 1980er und 1990er Jahren",
+        "why": "Diese Ketten prägten das Wohnzimmer-Design einer ganzen Generation – mit dokumentierten Showrooms, Katalogen und Logos, die heute noch gut auf Wikimedia Commons zu finden sind.",
         "example_items": [
-          "C&A's short-lived 'C&A Style Lab' concept (1997–2003)",
-          "Hess Natur's 'Hess Natur City' stores (1995–2008)",
-          "S. Oliver's 'S.O. Factory Outlet' chain (1996–2009)",
-          "'Gerry Weber Outlet' standalone stores (1994–2012)",
-          "'Tom Tailor City' pilot stores (1998–2010)"
+          "Möbel Wagner",
+          "Möbel Mepa",
+          "Möbel Höffner (frühe Expansion vor 2000)",
+          "Möbel Eiche",
+          "Möbel Römer"
         ]
       },
       {
-        "title": "10 deutsche B2B-Marken, die Weltfirmen wie BMW oder Siemens still steuerten – und trotzdem niemand kennt",
-        "topic": "german_b2b_hidden_infrastructure",
-        "why": "Features unsung German B2B suppliers (not Mittelstand 'world champions' already covered) — e.g., precision gearmakers, rail signaling subsystems, medical calibration hardware — with clear Wikimedia Commons evidence (industrial catalogs, OEM integration photos, patent diagrams, factory gate signs).",
+        "title": "10 deutsche Sportartikelmarken der 80er, die Olympia, Bundesliga & Schulsport dominierten – und dann vom globalen Brand-Druck zerrieben wurden",
+        "topic": "Deutsche Sportartikelhersteller mit eigenem Markenauftritt, Vereinsausstattungen und nationaler Präsenz vor der Adidas/Nike-Hegemonie",
+        "why": "Diese Marken lieferten Trikots für Bundesliga-Vereine, Turnanzüge für Schulen und Laufschuhe für den Leistungssport – mit vielen authentischen Fotos von Produkten, Teams und Werbeplakaten aus der Zeit.",
         "example_items": [
-          "ZF Sachs (pre-2001 standalone brand for dampers & clutches)",
-          "Bosch Rexroth’s ‘Indramat’ division (1990s motion control systems)",
-          "Siemens Demag’s ‘Demag Cranes’ industrial lifting units (pre-2002 spin-off)",
-          "Knorr-Bremse’s ‘KB Vehicle Systems’ chassis electronics (1990s OEM branding)",
-          "Voith Turbo’s ‘Voith DIWA’ transmission units in German city buses (1993–2005 branding era)"
+          "Jako",
+          "Uhlsport",
+          "Puma (frühe Phase bis 1990, als noch stark DACH-fokussiert)",
+          "Adidas (frühe 80er vor Globalisierung)",
+          "Hummel (deutsche Lizenzvertriebe & Produktion bis Mitte 90er)"
         ]
       }
     ]
+  },
+  "by_language": {
+    "en": {
+      "generated_at": "2026-12-22T11:55:09Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "10 German Tech Brands That Defined Analog Living—Then Disappeared Overnight",
+          "topic": "Defunct German consumer electronics and home tech brands from the pre-digital era with iconic hardware, widespread retail presence, and rich visual history.",
+          "why": "These brands built Germany’s analog lifestyle—from cassette decks to cordless phones—but vanished without trace as digital disruption hit, leaving behind a treasure trove of Wikimedia Commons imagery.",
+          "example_items": [
+            "Grundig",
+            "Saba",
+            "Braun Hi-Fi systems",
+            "Loewe",
+            "Telefunken"
+          ]
+        },
+        {
+          "title": "10 Forgotten DACH Department Store Empires That Once Dominated City Centers",
+          "topic": "Major German, Austrian, and Swiss department store chains that anchored urban commerce for decades before collapsing or merging into obscurity.",
+          "why": "Each had flagship architecture, in-house brands, and cultural weight—but fell to consolidation, changing tastes, and e-commerce, offering powerful visual storytelling via historic storefronts and interiors.",
+          "example_items": [
+            "Hertie",
+            "Kaufhof (pre-Galeria)",
+            "Galeria Kaufhof (original regional identity)",
+            "Steffl (Austria)",
+            "Loeb (Switzerland)"
+          ]
+        },
+        {
+          "title": "10 German Fashion Labels That Ruled the 90s Mall—Then Faded From Memory",
+          "topic": "Homegrown German fashion brands that saturated 90s retail environments with distinctive logos, bold cuts, and mass-market appeal before vanishing from shelves.",
+          "why": "They epitomized post-reunification German style and retail confidence—yet left no digital legacy, making their physical artifacts (tags, hangers, catalogs, stores) uniquely photogenic on Wikimedia Commons.",
+          "example_items": [
+            "C&A Own Label (1990s 'C&A Collection')",
+            "Werner Kern",
+            "Schöller",
+            "Rustler",
+            "S. Oliver (early 90s diffusion lines)"
+          ]
+        },
+        {
+          "title": "10 Hidden German Industrial Giants That Supplied the World—But Never Took a Bow",
+          "topic": "Unseen German B2B manufacturers and component suppliers whose precision engineering powered global infrastructure, autos, and aerospace—yet remain anonymous to consumers.",
+          "why": "These Mittelstand ‘silent enablers’ rarely marketed to the public, but their factories, patents, and decades-old machinery are exceptionally well-documented in Wikimedia Commons archives.",
+          "example_items": [
+            "ZF Friedrichshafen (pre-2000 automotive systems)",
+            "Knorr-Bremse (rail & commercial vehicle brakes)",
+            "Bosch Rexroth (hydraulics, 90s era)",
+            "Leybold (vacuum tech)",
+            "Bertrandt (engineering services, 90s industrial clients)"
+          ]
+        },
+        {
+          "title": "10 German Toy & Hobby Brands That Built Childhoods—Then Vanished From Playrooms",
+          "topic": "Iconic German toy, model kit, and hobby brands beloved across Europe in the 80s–90s, now extinct or absorbed beyond recognition.",
+          "why": "Their colorful packaging, detailed scale models, and nostalgic play value generated abundant archival photos—making them perfect for vivid, emotionally resonant documentary visuals.",
+          "example_items": [
+            "Playmobil (pre-1998 standalone subsidiaries)",
+            "Schuco",
+            "Märklin (pre-2000 consumer division)",
+            "Elastolin",
+            "Brio Germany (pre-1999 acquisition)"
+          ]
+        }
+      ]
+    },
+    "de": {
+      "generated_at": "2026-12-22T11:55:23Z",
+      "language": "de",
+      "topics": [
+        {
+          "title": "10 deutsche Technik-Startups der 90er, die mit CD-ROM & ISDN die Zukunft versprachen – und dann im Jahr 2000 verschwanden",
+          "topic": "Deutsche Technik-Startups der 1990er Jahre mit reicher Wikimedia Commons-Bildergeschichte (Büros, Produkte, Werbung, Gründer)",
+          "why": "Diese oft vergessenen Pionierfirmen prägten die digitale Frühphase Deutschlands – mit echten Fotos von Hardware, Software-Boxen, Firmensitzen und Messen wie der CeBIT, aber kaum noch bekannt außerhalb von IT-Archiven.",
+          "example_items": [
+            "SAP AG (frühe Startup-Phase bis 1995)",
+            "Gigaset Communications (früher Siemens HiCom)",
+            "T-Online (als eigenständige Marke vor der Telekom-Integration)",
+            "Fujitsu Siemens Computers (deutsch-japanische Joint Venture mit starkem DACH-Fokus)",
+            "Covisint Deutschland (frühes B2B-Netzwerk für Automobilzulieferer)"
+          ]
+        },
+        {
+          "title": "10 österreichische Industriemarken, die in den 80ern deutschen Markt beherrschten – und heute nur noch in Archiven leben",
+          "topic": "Österreichische Industrie- und Technikmarken mit starkem Vertrieb und Fabrikpräsenz in Deutschland in den 1980er Jahren",
+          "why": "Diese Marken waren in deutschen Werkstätten, Großhändlern und Baukatalogen allgegenwärtig – mit zahlreichen historischen Fotos von Fabriken (z. B. in Linz oder Graz), Produkten und Logos auf deutschem Boden.",
+          "example_items": [
+            "Voest-Alpine Stahl",
+            "Andritz AG",
+            "Böhler-Uddeholm",
+            "Plasser & Theurer",
+            "Kapsch CarrierCom"
+          ]
+        },
+        {
+          "title": "10 Schweizer Luxusuhrenmarken, die in den 90ern deutsche Kaufhäuser eroberten – und dann vom Quartz-Tsunami überrollt wurden",
+          "topic": "Schweizer Uhrenmarken mit deutschem Vertriebsnetz, Flagship-Stores in deutschen Innenstädten und reichem Bildmaterial aus den 1990er Jahren",
+          "why": "Viele dieser Marken hatten eigene Boutiquen bei Karstadt oder Galeria Kaufhof, erschienen regelmäßig in deutschen Uhren-Magazinen und hinterließen ein umfangreiches Fotoarchiv – doch ihr Marktanteil schrumpfte dramatisch nach der Swatch-Ära.",
+          "example_items": [
+            "Eterna",
+            "Rado",
+            "Certina",
+            "Mido",
+            "Hamilton (Schweiz, damals mit starkem DACH-Vertrieb)"
+          ]
+        },
+        {
+          "title": "10 deutsche Möbelketten der 80er & 90er, die mit IKEA konkurrierten – und trotzdem im Möbel-Dschungel untergingen",
+          "topic": "Deutsche Möbelhandelsketten mit eigenen Filialen, Werbekampagnen und Produktlinien in den 1980er und 1990er Jahren",
+          "why": "Diese Ketten prägten das Wohnzimmer-Design einer ganzen Generation – mit dokumentierten Showrooms, Katalogen und Logos, die heute noch gut auf Wikimedia Commons zu finden sind.",
+          "example_items": [
+            "Möbel Wagner",
+            "Möbel Mepa",
+            "Möbel Höffner (frühe Expansion vor 2000)",
+            "Möbel Eiche",
+            "Möbel Römer"
+          ]
+        },
+        {
+          "title": "10 deutsche Sportartikelmarken der 80er, die Olympia, Bundesliga & Schulsport dominierten – und dann vom globalen Brand-Druck zerrieben wurden",
+          "topic": "Deutsche Sportartikelhersteller mit eigenem Markenauftritt, Vereinsausstattungen und nationaler Präsenz vor der Adidas/Nike-Hegemonie",
+          "why": "Diese Marken lieferten Trikots für Bundesliga-Vereine, Turnanzüge für Schulen und Laufschuhe für den Leistungssport – mit vielen authentischen Fotos von Produkten, Teams und Werbeplakaten aus der Zeit.",
+          "example_items": [
+            "Jako",
+            "Uhlsport",
+            "Puma (frühe Phase bis 1990, als noch stark DACH-fokussiert)",
+            "Adidas (frühe 80er vor Globalisierung)",
+            "Hummel (deutsche Lizenzvertriebe & Produktion bis Mitte 90er)"
+          ]
+        }
+      ]
+    }
   }
 }

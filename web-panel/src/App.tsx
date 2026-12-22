@@ -50,7 +50,7 @@ export default function App() {
   const [jobsMap, setJobsMap] = useState<Record<number, JobInfo[]>>({});
   const [topic, setTopic] = useState(""); const [vl, setVl] = useState("de"); const [ep, setEp] = useState(""); const [pd, setPd] = useState(""); const [pt, setPt] = useState("17:00");
   const [up, setUp] = useState(false); const [dry, setDry] = useState(false); const [toast, setToast] = useState<{ m: string; e?: boolean } | null>(null);
-  const [sugg, setSugg] = useState<Sug[]>([]); const [sGen, setSGen] = useState<string | null>(null); const [sBusy, setSBusy] = useState(false); const [busy, setBusy] = useState(false); const [modal, setModal] = useState(false);
+  const [sugg, setSugg] = useState<Sug[]>([]); const [sGen, setSGen] = useState<string | null>(null); const [sLang, setSLang] = useState<string | null>(null); const [sBusy, setSBusy] = useState(false); const [busy, setBusy] = useState(false); const [modal, setModal] = useState(false);
   useEffect(() => { localStorage.setItem("ui", lang); }, [lang]);
   const say = (m: string, e = false) => { setToast({ m, e }); setTimeout(() => setToast(null), 5000); };
 
@@ -105,21 +105,49 @@ export default function App() {
   const c = reg?.channels?.[ch];
   const norm = (d: any): Sug[] => { const a = Array.isArray(d) ? d : d?.latest?.topics || d?.topics || d?.suggestions || []; return a.map((x: any) => typeof x === "string" ? { title: x, topic: x } : { title: x.title || x.topic || "", topic: x.topic || x.title || "", why: x.why || "" }).filter((x: Sug) => x.title).slice(0, 20); };
   const gen = (d: any) => d?.latest?.generated_at || d?.generated_at || null;
-  const loadSugg = useCallback(async () => { if (!ch) return null; try { const d = await api("suggestions?channel=" + ch + "&_=" + Date.now()); setSugg(norm(d)); setSGen(gen(d)); return d; } catch { return null; } }, [ch]);
-  useEffect(() => { if (!c) return; setVl(c.language); setEp(String(c.next_episode ?? "")); setPd(c.next_publish_date || ""); setPt(c.publish_time || "17:00"); setSugg([]); loadSugg(); }, [ch, reg, loadSugg]);
+  const loadSugg = useCallback(async (targetLang?: string) => {
+    const useLang = targetLang || vl;
+    if (!ch || !useLang) return null;
+    try {
+      const d = await api("suggestions?channel=" + ch + "&language=" + encodeURIComponent(useLang) + "&_=" + Date.now());
+      setSugg(norm(d));
+      setSGen(gen(d));
+      setSLang(d?.language || useLang);
+      return d;
+    } catch { return null; }
+  }, [ch, vl]);
+  const prevChRef = useRef<string>("");
+  useEffect(() => {
+    if (!c) return;
+    if (prevChRef.current !== ch) {
+      prevChRef.current = ch;
+      setVl(c.language);
+      setEp(String(c.next_episode ?? ""));
+      setPd(c.next_publish_date || "");
+      setPt(c.publish_time || "17:00");
+    }
+  }, [ch, c]);
+  useEffect(() => {
+    if (!ch || !vl) return;
+    setSugg([]);
+    setSGen(null);
+    setSLang(vl);
+    loadSugg(vl);
+  }, [ch, vl, loadSugg]);
 
   const suggest = async () => {
+    const reqLang = vl;
     setSBusy(true);
     try {
-      await api("dispatch", { method: "POST", body: JSON.stringify({ workflow: "suggest-topics.yml", inputs: { channel: ch, language: vl } }) });
+      await api("dispatch", { method: "POST", body: JSON.stringify({ workflow: "suggest-topics.yml", inputs: { channel: ch, language: reqLang } }) });
       say(t("started")); setTimeout(loadRuns, 3000);
       const bg = sGen, bs = JSON.stringify(sugg);
       for (let i = 0; i < 15; i++) {
         await new Promise(r => setTimeout(r, 8000));
         if (i % 2 === 1) loadRuns();
-        const d = await api("suggestions?channel=" + ch + "&_=" + Date.now()).catch(() => null);
+        const d = await api("suggestions?channel=" + ch + "&language=" + encodeURIComponent(reqLang) + "&_=" + Date.now()).catch(() => null);
         const s = norm(d);
-        if (s.length && (gen(d) !== bg || JSON.stringify(s) !== bs)) { setSugg(s); setSGen(gen(d)); break; }
+        if (s.length && (gen(d) !== bg || JSON.stringify(s) !== bs)) { setSugg(s); setSGen(gen(d)); setSLang(d?.language || reqLang); break; }
       }
     } catch (e: any) { say(t("err") + ": " + e.message, true); }
     setSBusy(false); loadRuns();
@@ -171,7 +199,7 @@ export default function App() {
             <button disabled={sBusy || !ch} onClick={suggest} className="whitespace-nowrap rounded-lg border border-zinc-700 px-4 py-2 text-sm hover:bg-zinc-800 disabled:opacity-50">{sBusy ? t("suggesting") : t("suggest")}</button></div>
           {sBusy && <div className="mt-3 flex items-center gap-2 rounded-lg border border-sky-800 bg-sky-500/10 px-3 py-2 text-sm text-sky-300"><span className="h-3 w-3 animate-spin rounded-full border-2 border-sky-300 border-t-transparent" />{t("suggesting")}</div>}
           {sugg.length > 0 && <div className="mt-3 grid gap-2 sm:grid-cols-2">{sugg.map((s, i) => <button key={i} title={s.why || s.title} onClick={() => setTopic(s.title || s.topic)} className={"rounded-xl border px-3 py-2 text-left " + (topic === (s.title || s.topic) ? "border-red-500 bg-red-500/10" : "border-zinc-700 hover:bg-zinc-800")}><div className="text-sm font-medium">{s.title}</div>{s.why && <div className="mt-0.5 line-clamp-2 text-xs text-zinc-400">{s.why}</div>}</button>)}</div>}
-          {sGen && sugg.length > 0 && <div className="mt-1 text-[11px] text-zinc-500">{new Date(sGen).toLocaleString(lang === "en" ? "en-GB" : lang, { timeZone: "Europe/Berlin" })}</div>}
+          {sGen && sugg.length > 0 && <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-zinc-500">{sLang && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-300">{sLang}</span>}<span>{new Date(sGen).toLocaleString(lang === "en" ? "en-GB" : lang, { timeZone: "Europe/Berlin" })}</span></div>}
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label>{lbl(t("vlang"))}<select className={inp} value={vl} onChange={e => setVl(e.target.value)}>{LANGS.map(([k, n]) => <option key={k} value={k}>{k} · {n}</option>)}</select></label>
             <label>{lbl(t("epno"))}<input className={inp} value={ep} onChange={e => setEp(e.target.value)} /></label>

@@ -60,8 +60,15 @@ def items_count():
 def lang_directive():
     """Appended to every system prompt: output language + TTS rules (German prompts are the reference)."""
     li = SUPPORTED_LANGUAGES[LANG]
-    return (f' WICHTIG: Alle Texte für Zuschauer (Titel, Kapitel, Sprechertext, Metadaten, Tags, Thumbnail-Texte) ausschließlich in {li["name_en"]} ({li["name"]}) schreiben. '
-            f'TTS-Regeln: {li["tts_rules"]}') if LANG != 'de' else ''
+    if LANG == 'de':
+        return ''
+    return (
+        f' CRITICAL LANGUAGE OVERRIDE: Even though these instructions are written in German, '
+        f'you MUST write EVERY viewer-facing field (title, category_word, plural, era_badge, platz1_raetsel, '
+        f'script narration segments, metadata intro/outro/tags, thumb_headline, thumb_banner, thumb_badge) '
+        f'STRICTLY in natural {li["name_en"]} ({li["name"]}). NEVER output German words or German titles. '
+        f'TTS rules for {li["name_en"]}: {li["tts_rules"]}'
+    )
 BASE_URL = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
 UA = {'User-Agent': 'YTVideoFactory/1.0 (https://github.com/ffashorts01-crypto/yt-video-factory)'}
 FENCE = chr(96) * 3
@@ -877,12 +884,15 @@ def stage_research(ep, cfg):
             batch_num=batch_num,
         )
         if batch_num == 1:
+            default_cat = ('Auto' if is_car_channel() else 'Marke') if LANG == 'de' else ('Car' if is_car_channel() else 'Brand')
+            default_pl = ('Autos' if is_car_channel() else 'Marken') if LANG == 'de' else ('Cars' if is_car_channel() else 'Brands')
+            default_era = '80er & 90er' if LANG == 'de' else '80s & 90s'
             header = {
                 'topic': raw.get('topic') or cfg.get('topic') or '',
                 'title': raw.get('title') or cfg.get('topic') or f'Top {n_items}',
-                'category_word': raw.get('category_word') or ('Auto' if is_car_channel() else 'Marke'),
-                'plural': raw.get('plural') or ('Autos' if is_car_channel() else 'Marken'),
-                'era_badge': raw.get('era_badge') or '80er & 90er',
+                'category_word': raw.get('category_word') or default_cat,
+                'plural': raw.get('plural') or default_pl,
+                'era_badge': raw.get('era_badge') or default_era,
             }
             print('  topic/title:', header['title'], flush=True)
         raw_cands = _clean_candidate_list(raw.get('candidates') or raw.get('cars') or [], tried_keys | accepted_keys)
@@ -1926,7 +1936,10 @@ def stage_tts(ep, cfg):
     env = dict(os.environ)
     if not env.get('LUNEAN_API_KEY', '').strip(): raise SystemExit('LUNEAN_API_KEY not set')
     env['FACTORY_TTS_LANGUAGE'] = SUPPORTED_LANGUAGES[LANG]['tts_language_code']
-    env['FACTORY_TTS_TEMPLATE'] = CHANNEL.get('tts', {}).get('template_name', '')
+    ch_default_lang = CHANNEL.get('language', 'de')
+    # Only use the channel's pinned TTS template when building in the channel's default language;
+    # for overridden languages, let ffa_tts.py use/create the language-matched template (Factory <LANG> Doku v3).
+    env['FACTORY_TTS_TEMPLATE'] = CHANNEL.get('tts', {}).get('template_name', '') if LANG == ch_default_lang else ''
     env['FACTORY_TTS_VOICE_ID'] = CHANNEL.get('tts', {}).get('voice_id', '')
     r = subprocess.run(['python3', str(TOOLS / 'ffa_tts.py'), str(ep)], env=env, capture_output=True, text=True)
     (ep / 'tts/run.log').write_text(r.stdout + r.stderr)
@@ -1963,6 +1976,9 @@ def build_meta_prompts(ep_num, R, variety_profile=None):
             'Erzeuge JSON mit genau diesen Feldern:\n'
             '{"intro": "2-4 Sätze für den Anfang der YouTube-Beschreibung mit Hinweis auf Platz 1 ohne Namen", '
             '"outro": "1-2 Sätze Frage an die Zuschauer für Kommentare", '
+            f'"thumb_headline": "klickstarke Thumbnail-Headline in GROSSBUCHSTABEN in {li["name"]} (1-3 Wörter, max 18 Zeichen)", '
+            f'"thumb_banner": "kurzer Banner-Text in GROSSBUCHSTABEN in {li["name"]} (max 34 Zeichen)", '
+            f'"thumb_badge": "kurzes Badge in {li["name"]} (max 14 Zeichen)", '
             f'"tags": ["genau 20 YouTube-Tags in {li["name"]} inkl. aller 10 Autos und 80er/90er/Youngtimer"]}}'
         )
     else:
@@ -1996,11 +2012,18 @@ def ensure_thumb_and_meta_configs(ep, cfg):
         ], model='qwen-plus', temperature=0.4)
         tags = list(dict.fromkeys(str(t).strip() for t in mt.get('tags', []) if str(t).strip()))
         if is_car_channel():
-            extras = ['Autos der 80er', 'Autos der 90er', 'Youngtimer', 'Auto Nostalgie', 'Klassiker', channel_name(), 'Oldtimer', 'Kultautos', 'Autogeschichte', 'Top 10 Autos']
+            if LANG == 'de':
+                extras = ['Autos der 80er', 'Autos der 90er', 'Youngtimer', 'Auto Nostalgie', 'Klassiker', channel_name(), 'Oldtimer', 'Kultautos', 'Autogeschichte', 'Top 10 Autos']
+            elif LANG == 'en':
+                extras = ['80s Cars', '90s Cars', 'Classic Cars', 'Car Nostalgia', 'Retro Cars', channel_name(), 'Automotive History', 'Top 10 Cars', 'Forgotten Cars', 'Vintage Cars']
+            else:
+                extras = ['Top 10', channel_name(), '80s', '90s']
         elif LANG == 'en':
             extras = ['Business Documentary', 'Company History', 'Corporate Collapse', 'Business Case Study', 'Brand History', 'Vanished Brands', 'Economics', 'Top 10', 'Business Stories', channel_name()]
-        else:
+        elif LANG == 'de':
             extras = ['Wirtschaftsgeschichte', 'Deutsche Marken', 'Business Doku', 'Unternehmensgeschichte', 'Kultmarken', 'Insolvenz', 'Wirtschaft', 'Dokumentation', 'Top 10', 'Markengeschichte', channel_name(), '80er und 90er']
+        else:
+            extras = ['Top 10', channel_name()]
         for extra in extras:
             if extra not in tags and len(tags) < 20:
                 tags.append(extra)
@@ -2018,10 +2041,15 @@ def ensure_thumb_and_meta_configs(ep, cfg):
         if not bg_files or not in_files:
             raise SystemExit('PREFLIGHT FAILED: cannot auto-create thumbnail_config.json (missing Platz 1/2 photos)')
         if is_car_channel():
-            cat_pl = R.get('plural') or R.get('category_word') or 'AUTOS'
-            headline = f'KULT-{cat_pl.upper()}!'
-            banner = 'ECHTE KLASSIKER DER 80ER & 90ER'
-            badge = '80er & 90er'
+            cat_pl = R.get('plural') or R.get('category_word') or ('AUTOS' if LANG == 'de' else 'CARS')
+            if LANG == 'de':
+                headline = (M.get('thumb_headline') or f'KULT-{cat_pl.upper()}!')[:22]
+                banner = (M.get('thumb_banner') or 'ECHTE KLASSIKER DER 80ER & 90ER')[:36]
+                badge = (M.get('thumb_badge') or R.get('era_badge') or '80er & 90er')[:16]
+            else:
+                headline = (M.get('thumb_headline') or f'TOP 10 {cat_pl.upper()}!')[:22]
+                banner = (M.get('thumb_banner') or cut(R.get('title', cat_pl), 34).upper())[:36]
+                badge = (M.get('thumb_badge') or R.get('era_badge') or 'TOP 10')[:16]
         else:
             cat_pl = R.get('plural') or R.get('category_word') or ('BRANDS' if LANG == 'en' else 'MARKEN')
             headline = (M.get('thumb_headline') or f'TOP 10 {cat_pl.upper()}!')[:22]
