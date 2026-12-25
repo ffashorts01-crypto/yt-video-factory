@@ -2541,6 +2541,10 @@ def dry_run(ch, lang):
         chk('binary ' + b, shutil.which(b), shutil.which(b) or 'not found')
     chk('remotion sources', (REMOTION / 'package.json').exists() and (REMOTION / 'src/index.jsx').exists())
     chk('builder tools', (TOOLS / 'ffa_tts.py').exists() and (TOOLS / 'build_episode.py').exists())
+    if ch.get('format') == 'kids_quiz':
+        chk('kids_quiz module', (BUILDER / 'kids_quiz.py').exists() and (BUILDER / 'kids_music.py').exists())
+        chk('kids_quiz composition', (REMOTION / 'src/KidsQuiz.jsx').exists() and 'KidsQuiz' in (REMOTION / 'src/Root.jsx').read_text())
+        chk('kids_quiz fonts', all((REMOTION / 'public/fonts' / f).exists() for f in ('Fredoka.ttf', 'Baloo2.ttf', 'Nunito.ttf', 'NotoSansDevanagari.ttf')))
     print('DRY RUN ' + ('OK' if ok else 'FAILED'))
     return 0 if ok else 1
 
@@ -2572,6 +2576,16 @@ if __name__ == '__main__':
     ensure_variety_profile(ep, cfg)
     for f in (REMOTION / 'public').iterdir():   # shared SFX / fonts into the episode public dir
         if f.is_file() and not (ep / 'public' / f.name).exists(): shutil.copy(f, ep / 'public' / f.name)
+    if CHANNEL.get('format') == 'kids_quiz':
+        import kids_quiz
+        for f in (REMOTION / 'public' / 'fonts').glob('*.ttf'):
+            (ep / 'public' / 'fonts').mkdir(parents=True, exist_ok=True)
+            if not (ep / 'public' / 'fonts' / f.name).exists(): shutil.copy(f, ep / 'public' / 'fonts' / f.name)
+        for st in (STAGES if a.stage == 'all' else ALIASES.get(a.stage, [a.stage])):
+            print('=== stage', st, '(kids_quiz)', flush=True)
+            kids_quiz.run_stage(st, ep, cfg, CHANNEL)
+        print_qwen_cost_summary(ep)
+        sys.exit(0)
     for s in (STAGES if a.stage == 'all' else ALIASES.get(a.stage, [a.stage])):
         print('=== stage', s, flush=True); globals()['stage_' + s](ep, cfg)
     print_qwen_cost_summary(ep)

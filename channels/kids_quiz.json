@@ -1,0 +1,26 @@
+{
+  "name": "Kids Quiz",
+  "handle": null,
+  "youtube_channel_id": null,
+  "format": "kids_quiz",
+  "niche": "Bright, interactive family-friendly guessing quizzes for kids and families (ages 6-14): \"Guess it in 5 seconds!\" silhouette quizzes with Pixar/storybook illustrations, countdown timer, reveals and fun facts",
+  "languages": ["en", "de", "es", "ru", "pt", "uk", "fr", "pl", "hi"],
+  "rounds_per_episode": 24,
+  "items_per_episode": 24,
+  "min_photos_per_item": 1,
+  "item_kind": "quiz_round",
+  "playlist": "Kids Quiz",
+  "youtube_category_id": "27",
+  "made_for_kids": false,
+  "voice_tempo": 1.2,
+  "resolution": "1920x1080",
+  "max_file_mb": 480,
+  "loudness_lufs": -14,
+  "tts": {
+    "provider": "lunean",
+    "model": "eleven_v3",
+    "template_name": "Kids EN Quiz Host v1",
+    "voice_id": "CqSwFbfWKBt9DQkSW9UV"
+  },
+  "topic_prompt_rules": "STRICT RULES FOR THE KIDS QUIZ CHANNEL:\n1) Every topic MUST be an evergreen, high-CTR visual GUESSING QUIZ in the \"Guess ... in 5 seconds\" silhouette-quiz format (a black silhouette is shown, viewers have 5 seconds to guess, then the reveal + fun fact). Never suggest documentaries, news, Top-10 countdowns of brands/cars, or anything scary, violent or inappropriate for children.\n2) Rotate across visually distinct quiz categories: animals, dinosaurs & prehistoric creatures, ocean creatures, insects & bugs, birds, space & planets, world landmarks & famous places, country flags, mythical creatures & fairy tales, vehicles & machines, fruits, vegetables & foods, inventions & everyday objects, musical instruments, sports equipment, cartoon-style professions, world wonders.\n3) Mix formats of titles: \"Guess the ... in 5 Seconds!\", \"Can You Guess All ...?\", \"... Quiz for Kids\", \"Only 1% Can Guess These ...\", \"Guess the ... by Its Silhouette\". Include the number of rounds only if natural.\n4) Titles, topic and why must be written STRICTLY in the requested target language (natural phrasing for kids and parents in that language). NEVER write them in another language.\n5) Family-friendly and educational: curiosity, fun facts, learning. In example_items list 4-5 concrete things that would appear as rounds in that quiz."
+}

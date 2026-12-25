@@ -1,0 +1,336 @@
+{
+  "history": [
+    {
+      "generated_at": "2026-12-25T07:42:08Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "Guess the Ocean Creature in 5 Seconds!",
+          "topic": "Ocean creatures silhouette quiz",
+          "why": "Kids love sea life—and silhouettes of dolphins, octopuses, and seahorses spark curiosity while teaching marine biology basics.",
+          "example_items": [
+            "Dolphin",
+            "Octopus",
+            "Sea turtle",
+            "Clownfish",
+            "Jellyfish"
+          ]
+        },
+        {
+          "title": "Can You Guess All These Dinosaurs?",
+          "topic": "Dinosaurs silhouette quiz",
+          "why": "Dinosaurs are perennially popular with kids, and their distinct shapes make them perfect for fast-paced, educational silhouette guessing.",
+          "example_items": [
+            "Tyrannosaurus rex",
+            "Triceratops",
+            "Stegosaurus",
+            "Pterodactyl",
+            "Brachiosaurus"
+          ]
+        },
+        {
+          "title": "Guess the Musical Instrument by Its Silhouette!",
+          "topic": "Musical instruments silhouette quiz",
+          "why": "Visual recognition of instruments builds music literacy and cultural awareness in a playful, rhythmic way perfect for family engagement.",
+          "example_items": [
+            "Guitar",
+            "Trumpet",
+            "Violin",
+            "Drum",
+            "Flute"
+          ]
+        },
+        {
+          "title": "Only 1% Can Guess These World Landmarks!",
+          "topic": "Famous world landmarks silhouette quiz",
+          "why": "Iconic structures like the Eiffel Tower or Taj Mahal offer rich visual clues and open doors to geography and history in bite-sized fun.",
+          "example_items": [
+            "Eiffel Tower",
+            "Statue of Liberty",
+            "Taj Mahal",
+            "Sydney Opera House",
+            "Great Wall of China"
+          ]
+        },
+        {
+          "title": "Guess the Fruit in 5 Seconds!",
+          "topic": "Fruits silhouette quiz",
+          "why": "Colorful, familiar, and nutritionally meaningful—fruits make joyful, healthy learning moments with instant visual recognition.",
+          "example_items": [
+            "Banana",
+            "Strawberry",
+            "Watermelon",
+            "Pineapple",
+            "Kiwi"
+          ]
+        }
+      ]
+    },
+    {
+      "generated_at": "2026-12-25T07:42:18Z",
+      "language": "ru",
+      "topics": [
+        {
+          "title": "Угадай насекомое за 5 секунд!",
+          "topic": "Насекомые",
+          "why": "Яркие, узнаваемые силуэты жуков, бабочек и стрекоз вызывают интерес у детей и стимулируют изучение природы.",
+          "example_items": [
+            "Божья коровка",
+            "Стрекоза",
+            "Муравей",
+            "Пчела",
+            "Кузнечик"
+          ]
+        },
+        {
+          "title": "Угадай птицу по силуэту!",
+          "topic": "Птицы",
+          "why": "Силуэты птиц с характерными формами клюва, хвоста или крыльев отлично подходят для визуального угадывания и расширения кругозора о пернатых.",
+          "example_items": [
+            "Фламинго",
+            "Сова",
+            "Попугай",
+            "Дятел",
+            "Пингвин"
+          ]
+        },
+        {
+          "title": "Только 1% угадывают эти транспортные средства!",
+          "topic": "Транспорт",
+          "why": "Разнообразные машины, поезда и летательные аппараты легко различимы по силуэтам и вызывают живой отклик у детей всех возрастов.",
+          "example_items": [
+            "Трамвай",
+            "Вертолёт",
+            "Грузовик",
+            "Подводная лодка",
+            "Самолёт-истребитель"
+          ]
+        },
+        {
+          "title": "Угадай овощ за 5 секунд!",
+          "topic": "Овощи",
+          "why": "Яркие, необычные формы овощей — идеальный материал для весёлого и познавательного силуэтного квиза про здоровое питание.",
+          "example_items": [
+            "Брокколи",
+            "Перец",
+            "Тыква",
+            "Морковь",
+            "Кабачок"
+          ]
+        },
+        {
+          "title": "Угадай мифическое существо из сказок!",
+          "topic": "Мифические существа",
+          "why": "Фантастические персонажи из мировых сказок и легенд — увлекательный способ познакомить детей с культурным наследием через игру.",
+          "example_items": [
+            "Единорог",
+            "Дракон",
+            "Русалка",
+            "Грифон",
+            "Кентавр"
+          ]
+        }
+      ]
+    }
+  ],
+  "latest": {
+    "generated_at": "2026-12-25T07:42:18Z",
+    "language": "ru",
+    "topics": [
+      {
+        "title": "Угадай насекомое за 5 секунд!",
+        "topic": "Насекомые",
+        "why": "Яркие, узнаваемые силуэты жуков, бабочек и стрекоз вызывают интерес у детей и стимулируют изучение природы.",
+        "example_items": [
+          "Божья коровка",
+          "Стрекоза",
+          "Муравей",
+          "Пчела",
+          "Кузнечик"
+        ]
+      },
+      {
+        "title": "Угадай птицу по силуэту!",
+        "topic": "Птицы",
+        "why": "Силуэты птиц с характерными формами клюва, хвоста или крыльев отлично подходят для визуального угадывания и расширения кругозора о пернатых.",
+        "example_items": [
+          "Фламинго",
+          "Сова",
+          "Попугай",
+          "Дятел",
+          "Пингвин"
+        ]
+      },
+      {
+        "title": "Только 1% угадывают эти транспортные средства!",
+        "topic": "Транспорт",
+        "why": "Разнообразные машины, поезда и летательные аппараты легко различимы по силуэтам и вызывают живой отклик у детей всех возрастов.",
+        "example_items": [
+          "Трамвай",
+          "Вертолёт",
+          "Грузовик",
+          "Подводная лодка",
+          "Самолёт-истребитель"
+        ]
+      },
+      {
+        "title": "Угадай овощ за 5 секунд!",
+        "topic": "Овощи",
+        "why": "Яркие, необычные формы овощей — идеальный материал для весёлого и познавательного силуэтного квиза про здоровое питание.",
+        "example_items": [
+          "Брокколи",
+          "Перец",
+          "Тыква",
+          "Морковь",
+          "Кабачок"
+        ]
+      },
+      {
+        "title": "Угадай мифическое существо из сказок!",
+        "topic": "Мифические существа",
+        "why": "Фантастические персонажи из мировых сказок и легенд — увлекательный способ познакомить детей с культурным наследием через игру.",
+        "example_items": [
+          "Единорог",
+          "Дракон",
+          "Русалка",
+          "Грифон",
+          "Кентавр"
+        ]
+      }
+    ]
+  },
+  "by_language": {
+    "en": {
+      "generated_at": "2026-12-25T07:42:08Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "Guess the Ocean Creature in 5 Seconds!",
+          "topic": "Ocean creatures silhouette quiz",
+          "why": "Kids love sea life—and silhouettes of dolphins, octopuses, and seahorses spark curiosity while teaching marine biology basics.",
+          "example_items": [
+            "Dolphin",
+            "Octopus",
+            "Sea turtle",
+            "Clownfish",
+            "Jellyfish"
+          ]
+        },
+        {
+          "title": "Can You Guess All These Dinosaurs?",
+          "topic": "Dinosaurs silhouette quiz",
+          "why": "Dinosaurs are perennially popular with kids, and their distinct shapes make them perfect for fast-paced, educational silhouette guessing.",
+          "example_items": [
+            "Tyrannosaurus rex",
+            "Triceratops",
+            "Stegosaurus",
+            "Pterodactyl",
+            "Brachiosaurus"
+          ]
+        },
+        {
+          "title": "Guess the Musical Instrument by Its Silhouette!",
+          "topic": "Musical instruments silhouette quiz",
+          "why": "Visual recognition of instruments builds music literacy and cultural awareness in a playful, rhythmic way perfect for family engagement.",
+          "example_items": [
+            "Guitar",
+            "Trumpet",
+            "Violin",
+            "Drum",
+            "Flute"
+          ]
+        },
+        {
+          "title": "Only 1% Can Guess These World Landmarks!",
+          "topic": "Famous world landmarks silhouette quiz",
+          "why": "Iconic structures like the Eiffel Tower or Taj Mahal offer rich visual clues and open doors to geography and history in bite-sized fun.",
+          "example_items": [
+            "Eiffel Tower",
+            "Statue of Liberty",
+            "Taj Mahal",
+            "Sydney Opera House",
+            "Great Wall of China"
+          ]
+        },
+        {
+          "title": "Guess the Fruit in 5 Seconds!",
+          "topic": "Fruits silhouette quiz",
+          "why": "Colorful, familiar, and nutritionally meaningful—fruits make joyful, healthy learning moments with instant visual recognition.",
+          "example_items": [
+            "Banana",
+            "Strawberry",
+            "Watermelon",
+            "Pineapple",
+            "Kiwi"
+          ]
+        }
+      ]
+    },
+    "ru": {
+      "generated_at": "2026-12-25T07:42:18Z",
+      "language": "ru",
+      "topics": [
+        {
+          "title": "Угадай насекомое за 5 секунд!",
+          "topic": "Насекомые",
+          "why": "Яркие, узнаваемые силуэты жуков, бабочек и стрекоз вызывают интерес у детей и стимулируют изучение природы.",
+          "example_items": [
+            "Божья коровка",
+            "Стрекоза",
+            "Муравей",
+            "Пчела",
+            "Кузнечик"
+          ]
+        },
+        {
+          "title": "Угадай птицу по силуэту!",
+          "topic": "Птицы",
+          "why": "Силуэты птиц с характерными формами клюва, хвоста или крыльев отлично подходят для визуального угадывания и расширения кругозора о пернатых.",
+          "example_items": [
+            "Фламинго",
+            "Сова",
+            "Попугай",
+            "Дятел",
+            "Пингвин"
+          ]
+        },
+        {
+          "title": "Только 1% угадывают эти транспортные средства!",
+          "topic": "Транспорт",
+          "why": "Разнообразные машины, поезда и летательные аппараты легко различимы по силуэтам и вызывают живой отклик у детей всех возрастов.",
+          "example_items": [
+            "Трамвай",
+            "Вертолёт",
+            "Грузовик",
+            "Подводная лодка",
+            "Самолёт-истребитель"
+          ]
+        },
+        {
+          "title": "Угадай овощ за 5 секунд!",
+          "topic": "Овощи",
+          "why": "Яркие, необычные формы овощей — идеальный материал для весёлого и познавательного силуэтного квиза про здоровое питание.",
+          "example_items": [
+            "Брокколи",
+            "Перец",
+            "Тыква",
+            "Морковь",
+            "Кабачок"
+          ]
+        },
+        {
+          "title": "Угадай мифическое существо из сказок!",
+          "topic": "Мифические существа",
+          "why": "Фантастические персонажи из мировых сказок и легенд — увлекательный способ познакомить детей с культурным наследием через игру.",
+          "example_items": [
+            "Единорог",
+            "Дракон",
+            "Русалка",
+            "Грифон",
+            "Кентавр"
+          ]
+        }
+      ]
+    }
+  }
+}

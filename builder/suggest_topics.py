@@ -100,6 +100,15 @@ def _call_qwen(messages, temp=0.8):
     r.raise_for_status()
     return json.loads(r.json()['choices'][0]['message']['content']).get('topics', [])[:5]
 
+if ch.get('format') == 'kids_quiz':
+    sys_msg = sys_msg.replace('YouTube documentary strategist', 'YouTube kids & family quiz content strategist')
+    prompt += (
+        f'\nFORMAT NOTE: this channel is an interactive "Guess it in 5 seconds!" silhouette guessing quiz for kids and families '
+        f'({ch.get("rounds_per_episode", 24)} rounds per full episode, about 7-8 minutes; illustrations are generated, no Wikimedia photos needed). '
+        'Every topic must be such a visual guessing quiz (animals, dinosaurs, ocean creatures, space, landmarks, flags, vehicles, food, mythical creatures, etc.), '
+        'never a documentary or a Top-10 countdown. Titles should be bright quiz titles for kids and parents, '
+        f'and "example_items" should list 4-5 concrete things that would be rounds in that quiz. All viewer-facing text strictly in {li["name_en"]}.'
+    )
 msgs = [{'role': 'system', 'content': sys_msg}, {'role': 'user', 'content': prompt}]
 topics = _call_qwen(msgs, temp=0.8)
 

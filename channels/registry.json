@@ -322,6 +322,17 @@
       "next_publish_date": null,
       "last_scheduled_date": null,
       "episodes": []
+    },
+    "kids_quiz": {
+      "config": "kids_quiz.json",
+      "language": "en",
+      "publish_time": "17:00",
+      "timezone": "Europe/Berlin",
+      "cadence_days": 3,
+      "next_episode": 1,
+      "next_publish_date": null,
+      "last_scheduled_date": null,
+      "episodes": []
     }
   }
 }

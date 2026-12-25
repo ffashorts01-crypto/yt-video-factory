@@ -11,7 +11,7 @@ meta = json.loads((ep / 'youtube_metadata.json').read_text()) if (ep / 'youtube_
 up = json.loads((ep / 'youtube_upload_result.json').read_text()) if (ep / 'youtube_upload_result.json').exists() else {}
 items = []
 r = ep / 'research.json'
-if r.exists(): items = [c.get('name') for c in json.loads(r.read_text()).get('cars', [])]
+if r.exists(): _rj = json.loads(r.read_text()); items = [c.get('name') for c in _rj.get('cars', [])] or [c.get('answer') for c in _rj.get('rounds', [])]
 entry = {'ep': cfg['ep'], 'slug': ep.name, 'title': meta.get('title', ''), 'url': up.get('url'), 'publish_date': cfg['publish_date'],
          'publish_time': cfg['publish_time'], 'language': cfg['language'], 'status': 'scheduled' if up else a.status, 'items': items}
 ch['episodes'] = [e for e in ch['episodes'] if e.get('ep') != cfg['ep']] + [entry]
