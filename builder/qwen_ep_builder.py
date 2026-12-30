@@ -30,6 +30,7 @@ BUILDER = Path(__file__).resolve().parent
 REPO = Path(os.environ.get('GITHUB_WORKSPACE') or BUILDER.parent).resolve()
 sys.path.insert(0, str(BUILDER))
 from languages import SUPPORTED_LANGUAGES, get_language
+import length_plan
 from variety import (
     select_variety_profile,
     format_script_variety_block,
@@ -1169,6 +1170,40 @@ Recherche:
 Ausgabe-JSON: {{"lang": "{LANG}", "segments": [{{"id": "seg_00_intro", "kind": "intro", "text": ["satz", ...]}}, ...]}}"""
     return sysmsg, user
 
+
+def _spoken_word_count(res):
+    total = 0
+    for seg in (res or {}).get('segments', []):
+        for sent in seg.get('text', []):
+            spoken = re.sub(r'\{([^{}|]*)\|([^{}]*)\}', lambda m: m.group(2), str(sent))
+            total += len(spoken.split())
+    return total
+
+
+def apply_length_budget(user, b):
+    """Rewrite the default word-count rules in the script prompt for a custom target length. Keep 10 items."""
+    repl = [
+        ('- Intro (~100 Wörter):', f'- Intro (~{b["intro"]} Wörter):'),
+        ('- Jedes Auto-Segment (~125–140 Wörter, 9–11 Sätze):', f'- Jedes Auto-Segment (~{b["item_lo"]}–{b["item_hi"]} Wörter, {b["item_sents"]}–{b["item_sents"] + 2} Sätze):'),
+        ('- Outro (~75 Wörter):', f'- Outro (~{b["outro"]} Wörter):'),
+        ('- Gesamtlänge ca. 1400–1500 Wörter (ergibt ca. 9,5–10,5 Minuten).',
+         f'- Gesamtlänge ca. {int(b["total"] * 0.95)}–{int(b["total"] * 1.05)} Wörter (ergibt ca. {b["minutes"]:g} Minuten). Alle 10 Plätze bleiben erhalten; die Länge wird über die Länge jedes Segments gesteuert.'),
+        ('- Intro (~100 Wörter): atmosphärischer Einstieg mit Alltagsszene aus der damaligen Zeit', f'- Intro (~{b["intro"]} Wörter): atmosphärischer Einstieg mit Alltagsszene aus der damaligen Zeit'),
+        ('MUSS 125–145 Wörter (9–11 ausführliche, flüssige Sätze) lang sein — KEINE kurzen 60-Wort-Zusammenfassungen!',
+         f'MUSS {b["item_lo"]}–{b["item_hi"]} Wörter ({b["item_sents"]}–{b["item_sents"] + 2} flüssige Sätze) lang sein!'),
+        ('- Outro (~75–90 Wörter):', f'- Outro (~{b["outro"]} Wörter):'),
+        ('- Gesamtlänge ZWINGEND ca. 1400–1550 Wörter (ergibt ca. 9,5–10,5 Minuten Doku-Länge).',
+         f'- Gesamtlänge ZWINGEND ca. {int(b["total"] * 0.95)}–{int(b["total"] * 1.05)} Wörter (ergibt ca. {b["minutes"]:g} Minuten Doku-Länge). Alle 10 Plätze bleiben erhalten.'),
+    ]
+    for a_, b_ in repl:
+        user = user.replace(a_, b_)
+    user += (
+        f'\n\nSTRIKTES LÄNGENZIEL (höchste Priorität): Das Beispiel oben hat eine andere Länge — übernimm NUR den Stil, NICHT die Länge! '
+        f'Schreibe insgesamt ca. {b["total"]} gesprochene Wörter (erlaubt: {int(b["total"] * 0.92)}–{int(b["total"] * 1.08)} Wörter): '
+        f'Intro ~{b["intro"]} Wörter, jedes der 10 Platz-Segmente {b["item_lo"]}–{b["item_hi"]} Wörter, Outro ~{b["outro"]} Wörter.'
+    )
+    return user
+
 def stage_script(ep, cfg):
     out = ep / 'script_de.json'
     if out.exists(): print('script cached'); return
@@ -1177,6 +1212,11 @@ def stage_script(ep, cfg):
     example = {s['id']: s['text'] for s in ex if s['id'] in ('seg_00_intro', 'seg_01_platz10', 'seg_11_outro')}
     vp = ensure_variety_profile(ep, cfg)
     sysmsg, user = build_script_prompts(cfg['ep'], R, example, variety_profile=vp)
+    _budget = None
+    if cfg.get('length_minutes') not in (None, '', 'auto'):
+        _budget = length_plan.documentary_budget(float(cfg['length_minutes']), LANG)
+        user = apply_length_budget(user, _budget)
+        print(f"length target {_budget['minutes']:g} min -> script budget ~{_budget['total']} words ({LANG}, {_budget['wpm']} wpm), item {_budget['item_lo']}-{_budget['item_hi']} words", flush=True)
     res = None
     last_err = None
     for attempt in range(3):
@@ -1196,7 +1236,7 @@ def stage_script(ep, cfg):
     if res is None:
         raise SystemExit(f'stage_script failed after 3 attempts: {last_err}')
     n = sum(len(' '.join(s['text']).split()) for s in res['segments'])
-    if not is_car_channel() and n < 1200:
+    if _budget is None and not is_car_channel() and n < 1200:
         print(f'script too short ({n} words < 1200), running expansion pass...', flush=True)
         exp_user = (
             f'Der folgende Doku-Sprechertext hat nur {n} Wörter und ist zu kurz für ein 9–10-Minuten-Video.\n'
@@ -1216,6 +1256,38 @@ def stage_script(ep, cfg):
                 res, n = res2, n2
         except Exception as e:
             print('script expansion skipped:', e, flush=True)
+    if _budget is not None:
+        n = _spoken_word_count(res)
+        for pass_i in range(2):
+            if 0.92 * _budget['total'] <= n <= 1.08 * _budget['total']:
+                break
+            direction = 'erweitere' if n < _budget['total'] else 'kürze'
+            seg_counts = ', '.join(
+                f"{seg['id']}: {_spoken_word_count({'segments': [seg]})}w"
+                for seg in res['segments']
+            )
+            fix_user = (
+                f'Der folgende Doku-Sprechertext hat {n} gesprochene Wörter, Ziel sind STRIKT ca. {_budget["total"]} gesprochene Wörter '
+                f'(Bereich {int(_budget["total"] * 0.93)}–{int(_budget["total"] * 1.07)}, Video ca. {_budget["minutes"]:g} Minuten). Bitte {direction} den Text deutlich.\n'
+                f'Aktuelle Wortzahlen pro Segment: {seg_counts}\n'
+                f'Ziel pro Segment: seg_00_intro ~{_budget["intro"]} Wörter, jedes der 10 Platz-Segmente {_budget["item_lo"]}–{_budget["item_hi"]} Wörter, '
+                f'seg_11_outro ~{_budget["outro"]} Wörter. Behalte exakt die 12 Segment-IDs, alle 10 Plätze, den ruhigen Doku-Ton '
+                'und die {Anzeige|gesprochen}-Syntax bei (im gesprochenen Teil NIE Ziffern). Nur belegte Fakten aus der Recherche.\n\n'
+                f'Aktueller Entwurf:\n{json.dumps(res, ensure_ascii=False)}\n\n'
+                f'Recherche:\n{json.dumps(_slim_research_for_llm(R), ensure_ascii=False)}\n\n'
+                f'Ausgabe-JSON: {{"lang": "{LANG}", "segments": [{{"id": "seg_00_intro", "kind": "intro", "text": ["satz", ...]}}, ...]}}'
+            )
+            print(f'length adjust pass {pass_i+1}: script {n} spoken words vs target {_budget["total"]}, running correction...', flush=True)
+            try:
+                res2 = script_fix(qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': fix_user}],
+                                       model='qwen-max', temperature=0.5, max_tokens=8192))
+                n2 = _spoken_word_count(res2)
+                if abs(n2 - _budget['total']) < abs(n - _budget['total']):
+                    res, n = res2, n2
+                print(f'length adjust pass {pass_i+1} result: {n} spoken words', flush=True)
+            except Exception as e:
+                print(f'length adjust pass {pass_i+1} skipped:', e, flush=True)
+                break
     jdump(out, res)
     print('script segments', len(res['segments']), 'words', n)
 
@@ -1945,6 +2017,31 @@ def stage_tts(ep, cfg):
     (ep / 'tts/run.log').write_text(r.stdout + r.stderr)
     print('\n'.join(l for l in (r.stdout + r.stderr).splitlines() if 'final_secs' in l or 'Error' in l or 'error' in l))
     if r.returncode: raise SystemExit('tts failed')
+    # Modest post-TTS tempo trim (max -8%..+10%) when a custom target length is set;
+    # re-runs ffa_tts.py locally against cached vo_raw.mp3 (zero extra Lunean API calls).
+    if cfg.get('length_minutes') not in (None, '', 'auto'):
+        sc = jload(ep / 'script_de.json')
+        actual_secs = sum(
+            jload(ep / 'audio' / (seg['id'] + '.words.json'))['info']['final_secs']
+            for seg in sc['segments']
+        )
+        target_secs = float(cfg['length_minutes']) * 60.0
+        rel_err = abs(actual_secs - target_secs) / max(1.0, target_secs)
+        if rel_err > 0.04:
+            cur_tempo = float((jload(ep / 'tts_tempo.json', {}) or {}).get('default', 1.0))
+            base_secs = actual_secs * cur_tempo
+            new_tempo = round(max(0.92, min(1.10, base_secs / target_secs)), 4)
+            if abs(new_tempo - cur_tempo) >= 0.015:
+                print(f'length tempo trim: {actual_secs:.1f}s vs target {target_secs:.1f}s -> atempo={new_tempo}', flush=True)
+                jdump(ep / 'tts_tempo.json', {'default': new_tempo})
+                r2 = subprocess.run(['python3', str(TOOLS / 'ffa_tts.py'), str(ep)], env=env, capture_output=True, text=True)
+                (ep / 'tts/run.log').write_text(r2.stdout + r2.stderr)
+                if r2.returncode: raise SystemExit('tts tempo re-run failed')
+                final_secs = sum(
+                    jload(ep / 'audio' / (seg['id'] + '.words.json'))['info']['final_secs']
+                    for seg in sc['segments']
+                )
+                print(f'length tempo trim done: {final_secs:.1f}s (target {target_secs:.1f}s)', flush=True)
 
 # ---------------------------------------------------------------- 6 build
 def stage_build(ep, cfg):
@@ -2555,12 +2652,15 @@ if __name__ == '__main__':
     ap.add_argument('--ep', type=int, default=None); ap.add_argument('--dir'); ap.add_argument('--topic')
     ap.add_argument('--publish-date', default=None); ap.add_argument('--publish-time', default=None)
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--length-minutes', default=None, help='target video length in minutes, or auto (default)')
     a = ap.parse_args()
     reg, CHANNEL = load_channel(a.channel)
     LANG = a.language if a.language not in (None, '', 'auto') else CHANNEL.get('language', 'de')
     get_language(LANG)
     ROOT = REPO / 'episodes' / a.channel
-    if a.dry_run: sys.exit(dry_run(CHANNEL, LANG))
+    if a.dry_run:
+        length_plan.resolve_length(a.length_minutes, CHANNEL, None)
+        sys.exit(dry_run(CHANNEL, LANG))
     ROOT.mkdir(parents=True, exist_ok=True)
     n = a.ep or CHANNEL.get('next_episode', 1)
     if a.dir: ep = ROOT / a.dir
@@ -2568,7 +2668,10 @@ if __name__ == '__main__':
         found = [p.name for p in ROOT.glob('ep%02d_*' % n)]
         ep = ROOT / (found[0] if found else 'ep%02d_%s' % (n, re.sub(r'[^a-z0-9]+', '_', (a.topic or 'episode').lower()).strip('_')[:40]))
     for sub in ('img', 'public', 'work/commons', 'tts', 'tools'): (ep / sub).mkdir(parents=True, exist_ok=True)
+    _prev_cfg = jload(ep / 'build_config.json', {}) if (ep / 'build_config.json').exists() else {}
+    LENGTH_MINUTES = length_plan.resolve_length(a.length_minutes, CHANNEL, _prev_cfg)
     cfg = {'ep': n, 'topic': a.topic, 'language': LANG, 'channel': a.channel,
+           'length_minutes': LENGTH_MINUTES if LENGTH_MINUTES is not None else 'auto',
            'publish_date': a.publish_date or (CHANNEL.get('next_publish_date') if CHANNEL.get('next_episode') == n else None) or time.strftime('%Y-%m-%d'),
            'publish_time': a.publish_time or CHANNEL.get('publish_time', '17:00')}
     jdump(ep / 'build_config.json', cfg)

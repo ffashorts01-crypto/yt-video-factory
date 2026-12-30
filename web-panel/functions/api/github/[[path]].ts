@@ -135,6 +135,17 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, params }) =>
       const inp: Record<string, any> = {};
       for (const [k, v] of Object.entries(b.inputs || {})) if (/^[a-z_]{1,30}$/.test(k)) inp[k] = typeof v === "boolean" ? v : String(v).slice(0, 300);
       if (inp.language && inp.language !== "auto" && !LANGS.includes(inp.language)) return j({ error: "bad language" }, 400);
+      if (b.workflow === "build-episode.yml") {
+        const raw = inp.length_minutes === undefined || inp.length_minutes === null ? "auto" : String(inp.length_minutes).trim().toLowerCase().replace(",", ".");
+        if (raw === "" || raw === "auto") inp.length_minutes = "auto";
+        else {
+          const m = Number(raw);
+          const kids = String(inp.channel || "") === "kids_quiz";
+          const lo = kids ? 3 : 5, hi = kids ? 14 : 15;
+          if (!Number.isFinite(m) || m < lo || m > hi) return j({ error: `length_minutes must be auto or ${lo}-${hi} minutes` }, 400);
+          inp.length_minutes = String(Math.round(m * 10) / 10);
+        }
+      }
       const r = await gh("/actions/workflows/" + b.workflow + "/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: inp }) });
       return r.ok ? j({ ok: true }) : j({ error: await ghErr(r) }, r.status);
     }

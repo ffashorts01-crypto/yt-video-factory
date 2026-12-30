@@ -26,6 +26,12 @@ const T: Record<string, [string, string, string]> = {
   playlist: ["Плейлист YouTube", "Плейлист YouTube", "YouTube playlist"], cat: ["ID категорії", "ID категории", "Category ID"],
   save: ["Зберегти в GitHub", "Сохранить в GitHub", "Save to GitHub"], close: ["Закрити", "Закрыть", "Close"],
   saved: ["Канал додано", "Канал добавлен", "Channel added"], refresh: ["Оновити все", "Обновить всё", "Refresh all"],
+  vlen: ["Довжина відео (приблизно)", "Длина видео (примерно)", "Video length (approximate)"],
+  lenAuto: ["Авто — як зараз", "Авто — как сейчас", "Auto — current default"],
+  lenCustom: ["Своя, хв", "Своя, мин", "Custom, min"],
+  lenHint: ["Приблизна тривалість. Авто зберігає поточну довжину каналу.", "Примерная длительность. Авто сохраняет текущую длину канала.", "Approximate duration. Auto keeps this channel's current length."],
+  lenBad: ["Довжина поза дозволеним діапазоном", "Длина вне допустимого диапазона", "Length is outside the allowed range"],
+  minShort: ["хв", "мин", "min"],
 };
 const LANGS: [string, string][] = [["de","Deutsch"],["en","English"],["ru","Русский"],["es","Español"],["pt","Português BR"],["uk","Українська"],["hi","हिन्दी"],["fr","Français"],["pl","Polski"]];
 const api = async (p: string, init?: RequestInit) => {
@@ -49,6 +55,7 @@ export default function App() {
   const [apiErr, setApiErr] = useState<string | null>(null);
   const [jobsMap, setJobsMap] = useState<Record<number, JobInfo[]>>({});
   const [topic, setTopic] = useState(""); const [vl, setVl] = useState("de"); const [ep, setEp] = useState(""); const [pd, setPd] = useState(""); const [pt, setPt] = useState("17:00");
+  const [vlen, setVlen] = useState("auto"); const [vlenCustom, setVlenCustom] = useState("");
   const [up, setUp] = useState(false); const [dry, setDry] = useState(false); const [toast, setToast] = useState<{ m: string; e?: boolean } | null>(null);
   const [sugg, setSugg] = useState<Sug[]>([]); const [sGen, setSGen] = useState<string | null>(null); const [sLang, setSLang] = useState<string | null>(null); const [sBusy, setSBusy] = useState(false); const [busy, setBusy] = useState(false); const [modal, setModal] = useState(false);
   useEffect(() => { localStorage.setItem("ui", lang); }, [lang]);
@@ -125,6 +132,8 @@ export default function App() {
       setEp(String(c.next_episode ?? ""));
       setPd(c.next_publish_date || "");
       setPt(c.publish_time || "17:00");
+      setVlen("auto");
+      setVlenCustom("");
     }
   }, [ch, c]);
   useEffect(() => {
@@ -152,11 +161,20 @@ export default function App() {
     } catch (e: any) { say(t("err") + ": " + e.message, true); }
     setSBusy(false); loadRuns();
   };
+  const lenRange = (): [number, number] => ch === "kids_quiz" ? [3, 14] : [5, 15];
+  const lenPresets = ch === "kids_quiz" ? [3, 5, 8, 10, 12] : [5, 7, 10, 12, 15];
   const launch = async () => {
     if (!topic.trim()) return say(t("topic") + "?", true);
+    let length_minutes = "auto";
+    if (vlen === "custom") {
+      const m = Number(String(vlenCustom).replace(",", "."));
+      const [lo, hi] = lenRange();
+      if (!Number.isFinite(m) || m < lo || m > hi) return say(`${t("lenBad")} (${lo}–${hi} ${t("minShort")})`, true);
+      length_minutes = String(Math.round(m * 10) / 10);
+    } else if (vlen !== "auto") length_minutes = vlen;
     setBusy(true);
     try {
-      await api("dispatch", { method: "POST", body: JSON.stringify({ workflow: "build-episode.yml", inputs: { channel: ch, language: vl, topic, episode: ep || "auto", publish_date: pd || "auto", publish_time: pt, upload_to_youtube: up, dry_run: dry } }) });
+      await api("dispatch", { method: "POST", body: JSON.stringify({ workflow: "build-episode.yml", inputs: { channel: ch, language: vl, topic, episode: ep || "auto", publish_date: pd || "auto", publish_time: pt, upload_to_youtube: up, dry_run: dry, length_minutes } }) });
       say(t("started")); setTimeout(loadRuns, 3000); setTimeout(loadRuns, 9000);
     } catch (e: any) { say(t("err") + ": " + e.message, true); }
     setBusy(false);
@@ -205,6 +223,15 @@ export default function App() {
             <label>{lbl(t("epno"))}<input className={inp} value={ep} onChange={e => setEp(e.target.value)} /></label>
             <label>{lbl(t("pdate"))}<input className={inp} type="date" value={pd} onChange={e => setPd(e.target.value)} /></label>
             <label>{lbl(t("ptime"))}<input className={inp} type="time" value={pt} onChange={e => setPt(e.target.value)} /></label></div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label>{lbl(t("vlen"))}<select className={inp} value={vlen} onChange={e => setVlen(e.target.value)}>
+              <option value="auto">{t("lenAuto")}</option>
+              {lenPresets.map(m => <option key={m} value={String(m)}>{m} {t("minShort")}</option>)}
+              <option value="custom">{t("lenCustom")} ({lenRange()[0]}–{lenRange()[1]})</option>
+            </select></label>
+            {vlen === "custom" && <label>{lbl(t("lenCustom"))}<input className={inp} type="number" min={lenRange()[0]} max={lenRange()[1]} step={0.5} value={vlenCustom} onChange={e => setVlenCustom(e.target.value)} placeholder={`${lenRange()[0]}–${lenRange()[1]}`} /></label>}
+            <div className="self-end pb-2 text-xs text-zinc-500 sm:col-span-2">{t("lenHint")} {lenRange()[0]}–{lenRange()[1]} {t("minShort")}.</div>
+          </div>
           <div className="mt-4 flex flex-wrap gap-5 text-sm">{[[up, setUp, "upload"], [dry, setDry, "dry"]].map(([v, s, k]: any) => <label key={k} className="flex cursor-pointer items-center gap-2"><button type="button" onClick={() => s(!v)} className={"h-5 w-9 rounded-full p-0.5 transition " + (v ? "bg-red-600" : "bg-zinc-700")}><span className={"block h-4 w-4 rounded-full bg-white transition " + (v ? "translate-x-4" : "")} /></button>{t(k)}</label>)}</div>
           <button disabled={busy || !ch} onClick={launch} className="mt-5 w-full rounded-xl bg-red-600 py-3 font-semibold hover:bg-red-500 disabled:opacity-50 sm:w-auto sm:px-6">{busy ? "…" : t("run")}</button>
         </section>

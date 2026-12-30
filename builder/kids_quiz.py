@@ -83,9 +83,16 @@ def ffprobe_dur(p):
                                 capture_output=True, text=True).stdout.strip())
 
 
-def rounds_count(channel):
+def rounds_count(channel, cfg=None):
     env = os.environ.get('KIDS_QUIZ_ROUNDS', '').strip()
-    n = int(env) if env else int(channel.get('rounds_per_episode', 24))
+    if env:
+        n = int(env)
+    elif cfg and cfg.get('length_minutes') not in (None, '', 'auto'):
+        import length_plan
+        n = length_plan.kids_rounds_for_length(float(cfg['length_minutes']), cfg.get('language') or channel.get('language', 'en'), channel)
+        print(f"length target {float(cfg['length_minutes']):g} min -> {n} rounds", flush=True)
+    else:
+        n = int(channel.get('rounds_per_episode', 24))
     return max(2, min(40, n))
 
 
@@ -276,7 +283,7 @@ def _prev_answers(ep):
 
 def stage_research(ep, cfg, channel):
     out = ep / 'research.json'
-    n = rounds_count(channel)
+    n = rounds_count(channel, cfg)
     lang = cfg['language']
     if out.exists():
         R = jload(out)
@@ -1228,7 +1235,7 @@ def _thumb_config(ep, cfg, R):
 def stage_preflight(ep, cfg, channel):
     from PIL import Image
     R = jload(ep / 'research.json')
-    n = rounds_count(channel)
+    n = rounds_count(channel, cfg)
     fail = []
     if not R or len(R.get('rounds', [])) != n:
         fail.append(f'research.json must have exactly {n} rounds')

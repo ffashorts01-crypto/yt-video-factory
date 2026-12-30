@@ -12,6 +12,7 @@ on:
       publish_time: { description: "HH:MM (channel timezone)", type: string, required: false, default: "17:00" }
       upload_to_youtube: { description: "Upload as scheduled video", type: boolean, default: false }
       dry_run: { description: "Only validate config/secrets/tools", type: boolean, default: false }
+      length_minutes: { description: "Target video length in minutes, or auto (kids_quiz 3-14, documentary channels 5-15)", type: string, required: false, default: auto }
 
 permissions:
   contents: write
@@ -57,12 +58,12 @@ jobs:
           print(f'ep={ep}'); print(f'date={d}'); print(f'lang={l}')
           PY
       - name: Dry run
-        run: python3 builder/qwen_ep_builder.py --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" --dry-run
+        run: python3 builder/qwen_ep_builder.py --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" --length-minutes "${{ inputs.length_minutes || 'auto' }}" --dry-run
       - name: Prepare episode (research → bundle)
         if: ${{ !inputs.dry_run }}
         run: |
           DATE_ARG=""; [ -n "${{ steps.args.outputs.date }}" ] && DATE_ARG="--publish-date ${{ steps.args.outputs.date }}"
-          python3 builder/qwen_ep_builder.py prepare --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" \
+          python3 builder/qwen_ep_builder.py prepare --channel "${{ inputs.channel }}" --language "${{ steps.args.outputs.lang }}" --length-minutes "${{ inputs.length_minutes || 'auto' }}" \
             --ep "${{ steps.args.outputs.ep }}" --topic "${{ inputs.topic }}" --publish-time "${{ inputs.publish_time }}" $DATE_ARG
       - name: Resolve episode dir
         id: epdir
