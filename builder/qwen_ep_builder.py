@@ -1258,38 +1258,111 @@ def stage_script(ep, cfg):
             print('script expansion skipped:', e, flush=True)
     if _budget is not None:
         n = _spoken_word_count(res)
-        for pass_i in range(2):
-            if 0.92 * _budget['total'] <= n <= 1.08 * _budget['total']:
+        for pass_i in range(3):
+            if 0.94 * _budget['total'] <= n <= 1.06 * _budget['total']:
                 break
-            direction = 'erweitere' if n < _budget['total'] else 'kürze'
-            seg_counts = ', '.join(
-                f"{seg['id']}: {_spoken_word_count({'segments': [seg]})}w"
-                for seg in res['segments']
+            targets = {}
+            counts = {}
+            for seg in res['segments']:
+                c = _spoken_word_count({'segments': [seg]})
+                counts[seg['id']] = c
+                if seg['id'] == 'seg_00_intro':
+                    targets[seg['id']] = _budget['intro']
+                elif seg['id'] == 'seg_11_outro':
+                    targets[seg['id']] = _budget['outro']
+                else:
+                    targets[seg['id']] = int(round((_budget['item_lo'] + _budget['item_hi']) / 2))
+            ranked = sorted(res['segments'], key=lambda seg: abs(counts[seg['id']] - targets[seg['id']]), reverse=True)
+            focus = [seg['id'] for seg in ranked if abs(counts[seg['id']] - targets[seg['id']]) >= 4] or [seg['id'] for seg in ranked[:6]]
+            focus_lines = '\n'.join(
+                f"- {sid}: jetzt {counts[sid]} gesprochene Wörter, Ziel {targets[sid]} gesprochene Wörter"
+                for sid in focus
             )
+            direction = 'erweitere' if n < _budget['total'] else 'kürze'
             fix_user = (
                 f'Der folgende Doku-Sprechertext hat {n} gesprochene Wörter, Ziel sind STRIKT ca. {_budget["total"]} gesprochene Wörter '
-                f'(Bereich {int(_budget["total"] * 0.93)}–{int(_budget["total"] * 1.07)}, Video ca. {_budget["minutes"]:g} Minuten). Bitte {direction} den Text deutlich.\n'
-                f'Aktuelle Wortzahlen pro Segment: {seg_counts}\n'
-                f'Ziel pro Segment: seg_00_intro ~{_budget["intro"]} Wörter, jedes der 10 Platz-Segmente {_budget["item_lo"]}–{_budget["item_hi"]} Wörter, '
-                f'seg_11_outro ~{_budget["outro"]} Wörter. Behalte exakt die 12 Segment-IDs, alle 10 Plätze, den ruhigen Doku-Ton '
+                f'(Video ca. {_budget["minutes"]:g} Minuten). Bitte {direction} vor allem die Segmente, die am weitesten vom Ziel entfernt sind.\n'
+                f'Ändere NUR diese Segmente und gib trotzdem alle 12 Segmente zurück. Die übrigen Segmente unverändert lassen.\n'
+                f'{focus_lines}\n'
+                'Behalte exakt die 12 Segment-IDs, alle 10 Plätze, den ruhigen Doku-Ton '
                 'und die {Anzeige|gesprochen}-Syntax bei (im gesprochenen Teil NIE Ziffern). Nur belegte Fakten aus der Recherche.\n\n'
                 f'Aktueller Entwurf:\n{json.dumps(res, ensure_ascii=False)}\n\n'
                 f'Recherche:\n{json.dumps(_slim_research_for_llm(R), ensure_ascii=False)}\n\n'
                 f'Ausgabe-JSON: {{"lang": "{LANG}", "segments": [{{"id": "seg_00_intro", "kind": "intro", "text": ["satz", ...]}}, ...]}}'
             )
-            print(f'length adjust pass {pass_i+1}: script {n} spoken words vs target {_budget["total"]}, running correction...', flush=True)
+            print(f'length adjust pass {pass_i+1}: script {n} spoken words vs target {_budget["total"]}, focus {focus}', flush=True)
             try:
                 res2 = script_fix(qwen([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': fix_user}],
-                                       model='qwen-max', temperature=0.5, max_tokens=8192))
-                n2 = _spoken_word_count(res2)
+                                       model='qwen-max', temperature=0.4, max_tokens=8192))
+                by_id = {seg['id']: seg for seg in res2['segments']}
+                merged = {'lang': res.get('lang', LANG), 'segments': []}
+                for seg in res['segments']:
+                    cand = by_id.get(seg['id'])
+                    merged['segments'].append(cand if seg['id'] in focus and cand else seg)
+                n2 = _spoken_word_count(merged)
                 if abs(n2 - _budget['total']) < abs(n - _budget['total']):
-                    res, n = res2, n2
-                print(f'length adjust pass {pass_i+1} result: {n} spoken words', flush=True)
+                    res, n = merged, n2
+                    print(f'length adjust pass {pass_i+1} result: {n} spoken words', flush=True)
+                else:
+                    print(f'length adjust pass {pass_i+1} result: kept {n} spoken words (candidate {n2})', flush=True)
+                    break
             except Exception as e:
                 print(f'length adjust pass {pass_i+1} skipped:', e, flush=True)
                 break
+        if n > 1.06 * _budget['total']:
+            before = n
+            n = trim_script_to_budget(res, _budget)
+            print(f'length trim: {before} -> {n} spoken words (target {_budget["total"]})', flush=True)
     jdump(out, res)
     print('script segments', len(res['segments']), 'words', n)
+
+
+def _sentence_spoken_words(sent):
+    spoken = re.sub(r'\{([^{}|]*)\|([^{}]*)\}', lambda m: m.group(2), str(sent))
+    return len(spoken.split())
+
+
+def trim_script_to_budget(res, budget):
+    """Drop whole sentences from the segments furthest over their target until the
+    spoken-word count is within about 3% of the budget. Never removes the first
+    sentence of a segment and keeps at least 3 sentences per segment."""
+    segs = res.get('segments') or []
+    targets = {}
+    for seg in segs:
+        if seg['id'] == 'seg_00_intro':
+            targets[seg['id']] = budget['intro']
+        elif seg['id'] == 'seg_11_outro':
+            targets[seg['id']] = budget['outro']
+        else:
+            targets[seg['id']] = int(round((budget['item_lo'] + budget['item_hi']) / 2))
+
+    def seg_words(seg):
+        return sum(_sentence_spoken_words(x) for x in seg.get('text') or [])
+
+    total = sum(seg_words(seg) for seg in segs)
+    guard = 0
+    while total > 1.03 * budget['total'] and guard < 500:
+        guard += 1
+        best = None
+        for seg in segs:
+            text = seg.get('text') or []
+            if len(text) <= 3:
+                continue
+            over = seg_words(seg) - targets[seg['id']]
+            for i in range(1, len(text)):
+                w = _sentence_spoken_words(text[i])
+                if w <= 0 or total - w < 0.97 * budget['total']:
+                    continue
+                score = (over, i)
+                if best is None or score > best[0]:
+                    best = (score, seg, i, w)
+        if best is None:
+            break
+        _, seg, i, w = best
+        del seg['text'][i]
+        total -= w
+    return total
+
 
 def script_fix(res):
     ids = ['seg_00_intro'] + ['seg_%02d_platz%d' % (i, 11 - i) for i in range(1, 11)] + ['seg_11_outro']
@@ -2004,6 +2077,55 @@ def stage_beats(ep, cfg):
     print('beats', {k: len(v) for k, v in plan['segments'].items()})
 
 # ---------------------------------------------------------------- 5 tts
+
+def apply_length_tempo(ep, cfg, env):
+    """Nudge cached narration toward a custom target length, within -8%..+10% tempo.
+    Reprocesses cached vo_raw.mp3 only. On failure, restore the previous audio and continue."""
+    sc = jload(ep / 'script_de.json')
+    def total_secs():
+        return sum(jload(ep / 'audio' / (seg['id'] + '.words.json'))['info']['final_secs'] for seg in sc['segments'])
+    missing_raw = [seg['id'] for seg in sc['segments'] if not (ep / 'tts' / seg['id'] / 'vo_raw.mp3').exists()]
+    if missing_raw:
+        print('length tempo trim skipped: missing cached vo_raw for ' + ', '.join(missing_raw), flush=True)
+        return
+    actual_secs = total_secs()
+    target_secs = float(cfg['length_minutes']) * 60.0
+    tempo_cfg = jload(ep / 'tts_tempo.json', {}) or {}
+    cur_tempo = float(tempo_cfg.get('default', 1.0))
+    base_secs = actual_secs * cur_tempo
+    new_tempo = round(max(0.92, min(1.10, base_secs / max(1.0, target_secs))), 4)
+    if abs(actual_secs - target_secs) / max(1.0, target_secs) <= 0.04 and abs(cur_tempo - 1.0) < 1e-3:
+        print(f'length tempo trim: {actual_secs:.1f}s already within 4% of {target_secs:.1f}s', flush=True)
+        return
+    if abs(new_tempo - cur_tempo) < 0.015:
+        print(f'length tempo trim: already at tempo {cur_tempo}, {actual_secs:.1f}s vs target {target_secs:.1f}s', flush=True)
+        return
+    print(f'length tempo trim: {actual_secs:.1f}s vs target {target_secs:.1f}s -> atempo={new_tempo}', flush=True)
+    backup = ep / 'work/tts_tempo_backup'
+    if backup.exists():
+        shutil.rmtree(backup)
+    backup.mkdir(parents=True)
+    shutil.copytree(ep / 'audio', backup / 'audio')
+    if (ep / 'tts_tempo.json').exists():
+        shutil.copy2(ep / 'tts_tempo.json', backup / 'tts_tempo.json')
+    try:
+        jdump(ep / 'tts_tempo.json', {'default': new_tempo})
+        r2 = subprocess.run(['python3', str(TOOLS / 'ffa_tts.py'), str(ep)], env=env, capture_output=True, text=True)
+        (ep / 'tts/run.log').write_text(r2.stdout + r2.stderr)
+        if r2.returncode:
+            raise RuntimeError('ffa_tts exit ' + str(r2.returncode))
+        final_secs = total_secs()
+        print(f'length tempo trim done: {final_secs:.1f}s (target {target_secs:.1f}s, tempo {new_tempo})', flush=True)
+    except Exception as e:
+        print('length tempo trim failed, restoring original audio:', e, flush=True)
+        if (ep / 'audio').exists():
+            shutil.rmtree(ep / 'audio')
+        shutil.copytree(backup / 'audio', ep / 'audio')
+        if (backup / 'tts_tempo.json').exists():
+            shutil.copy2(backup / 'tts_tempo.json', ep / 'tts_tempo.json')
+        elif (ep / 'tts_tempo.json').exists():
+            (ep / 'tts_tempo.json').unlink()
+
 def stage_tts(ep, cfg):
     env = dict(os.environ)
     if not env.get('LUNEAN_API_KEY', '').strip(): raise SystemExit('LUNEAN_API_KEY not set')
@@ -2020,28 +2142,7 @@ def stage_tts(ep, cfg):
     # Modest post-TTS tempo trim (max -8%..+10%) when a custom target length is set;
     # re-runs ffa_tts.py locally against cached vo_raw.mp3 (zero extra Lunean API calls).
     if cfg.get('length_minutes') not in (None, '', 'auto'):
-        sc = jload(ep / 'script_de.json')
-        actual_secs = sum(
-            jload(ep / 'audio' / (seg['id'] + '.words.json'))['info']['final_secs']
-            for seg in sc['segments']
-        )
-        target_secs = float(cfg['length_minutes']) * 60.0
-        rel_err = abs(actual_secs - target_secs) / max(1.0, target_secs)
-        if rel_err > 0.04:
-            cur_tempo = float((jload(ep / 'tts_tempo.json', {}) or {}).get('default', 1.0))
-            base_secs = actual_secs * cur_tempo
-            new_tempo = round(max(0.92, min(1.10, base_secs / target_secs)), 4)
-            if abs(new_tempo - cur_tempo) >= 0.015:
-                print(f'length tempo trim: {actual_secs:.1f}s vs target {target_secs:.1f}s -> atempo={new_tempo}', flush=True)
-                jdump(ep / 'tts_tempo.json', {'default': new_tempo})
-                r2 = subprocess.run(['python3', str(TOOLS / 'ffa_tts.py'), str(ep)], env=env, capture_output=True, text=True)
-                (ep / 'tts/run.log').write_text(r2.stdout + r2.stderr)
-                if r2.returncode: raise SystemExit('tts tempo re-run failed')
-                final_secs = sum(
-                    jload(ep / 'audio' / (seg['id'] + '.words.json'))['info']['final_secs']
-                    for seg in sc['segments']
-                )
-                print(f'length tempo trim done: {final_secs:.1f}s (target {target_secs:.1f}s)', flush=True)
+        apply_length_tempo(ep, cfg, env)
 
 # ---------------------------------------------------------------- 6 build
 def stage_build(ep, cfg):

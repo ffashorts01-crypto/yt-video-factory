@@ -12,12 +12,19 @@ LENGTH_RANGES = {
     'documentary': (5.0, 15.0),
 }
 
-# Documentary: net spoken words per minute (excl. per-segment lead/tail padding), calibrated
-# from real Torben eleven_v3 episodes (ep05/ep06 ~117 wpm, ep90 ~108 wpm -> 114 wpm for DE).
-DOC_OVERHEAD_SECS = 8.4  # 12 segments * (0.25s lead + 0.45s tail) in ffa_tts.py
+# Documentary duration model, fitted on episode totals with the same spoken-word count
+# the builder uses (_spoken_word_count):
+#   ep05 933w/486.5s, ep06 1127w/585.5s, ep07 1148w/612.1s,
+#   ep90 5-min attempts 766 voice-words/434.65s and 492w/303.02s.
+#   seconds ~= words / (DOC_WPM/60) + DOC_OVERHEAD_SECS
+# Short segments are slower per word because pauses and the per-segment lead/tail
+# are a larger share, so a constant wpm overshoots short targets. The fixed overhead
+# captures that: effective rate is ~97 wpm at 5 min and ~113 wpm at 10 min.
+# Fit error on those five episodes is within 3.3%.
+DOC_OVERHEAD_SECS = 79.0
 DOC_WPM = {
-    'de': 114, 'en': 128, 'es': 132, 'pt': 126, 'fr': 126,
-    'ru': 102, 'uk': 102, 'pl': 108, 'hi': 105,
+    'de': 132, 'en': 148, 'es': 153, 'pt': 146, 'fr': 146,
+    'ru': 118, 'uk': 118, 'pl': 125, 'hi': 122,
 }
 # Reference word count of the default documentary prompt (used only for sentence-count scaling).
 DOC_BASE_WORDS = 1350
@@ -73,7 +80,7 @@ def resolve_length(cli_value, channel, previous_cfg=None):
 
 def documentary_budget(minutes, lang):
     """Word budget for a custom-length documentary script, keeping 12 segments / 10 items."""
-    wpm = DOC_WPM.get(lang, 114)
+    wpm = DOC_WPM.get(lang, 132)
     speaking_mins = max(1.0, (minutes * 60.0 - DOC_OVERHEAD_SECS) / 60.0)
     total = int(round(speaking_mins * wpm))
     scale = total / DOC_BASE_WORDS
