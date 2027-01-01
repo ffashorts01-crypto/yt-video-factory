@@ -1,0 +1,204 @@
+{
+  "history": [
+    {
+      "generated_at": "2027-01-01T08:00:00Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "Where Is Petrol Most Expensive? Top 10 Countries",
+          "topic": "Where petrol is most expensive",
+          "why": "A ranked countdown of gasoline prices with maps, bars and a dated source.",
+          "example_items": [
+            "Hong Kong",
+            "Norway",
+            "Germany",
+            "Singapore",
+            "Netherlands"
+          ]
+        },
+        {
+          "title": "Where Are Average Wages Highest?",
+          "topic": "Where average wages are highest",
+          "why": "OECD average annual wages compared across countries.",
+          "example_items": [
+            "Luxembourg",
+            "Switzerland",
+            "United States",
+            "Netherlands",
+            "Belgium"
+          ]
+        },
+        {
+          "title": "Top 10 Countries by GDP per Capita",
+          "topic": "Countries with the highest GDP per capita",
+          "why": "World Bank GDP per capita, ranked and dated.",
+          "example_items": [
+            "Luxembourg",
+            "Ireland",
+            "Switzerland",
+            "Norway",
+            "Singapore"
+          ]
+        },
+        {
+          "title": "Where Is Life Expectancy Highest?",
+          "topic": "Countries with the highest life expectancy",
+          "why": "World Bank life expectancy at birth, shown as a ranked countdown.",
+          "example_items": [
+            "Japan",
+            "Switzerland",
+            "Spain",
+            "Italy",
+            "Australia"
+          ]
+        },
+        {
+          "title": "Where Is Petrol Cheapest?",
+          "topic": "Where petrol is cheapest",
+          "why": "The lowest gasoline prices, with the data date on screen.",
+          "example_items": [
+            "Libya",
+            "Iran",
+            "Venezuela",
+            "Angola",
+            "Algeria"
+          ]
+        }
+      ]
+    }
+  ],
+  "latest": {
+    "generated_at": "2027-01-01T08:00:00Z",
+    "language": "en",
+    "topics": [
+      {
+        "title": "Where Is Petrol Most Expensive? Top 10 Countries",
+        "topic": "Where petrol is most expensive",
+        "why": "A ranked countdown of gasoline prices with maps, bars and a dated source.",
+        "example_items": [
+          "Hong Kong",
+          "Norway",
+          "Germany",
+          "Singapore",
+          "Netherlands"
+        ]
+      },
+      {
+        "title": "Where Are Average Wages Highest?",
+        "topic": "Where average wages are highest",
+        "why": "OECD average annual wages compared across countries.",
+        "example_items": [
+          "Luxembourg",
+          "Switzerland",
+          "United States",
+          "Netherlands",
+          "Belgium"
+        ]
+      },
+      {
+        "title": "Top 10 Countries by GDP per Capita",
+        "topic": "Countries with the highest GDP per capita",
+        "why": "World Bank GDP per capita, ranked and dated.",
+        "example_items": [
+          "Luxembourg",
+          "Ireland",
+          "Switzerland",
+          "Norway",
+          "Singapore"
+        ]
+      },
+      {
+        "title": "Where Is Life Expectancy Highest?",
+        "topic": "Countries with the highest life expectancy",
+        "why": "World Bank life expectancy at birth, shown as a ranked countdown.",
+        "example_items": [
+          "Japan",
+          "Switzerland",
+          "Spain",
+          "Italy",
+          "Australia"
+        ]
+      },
+      {
+        "title": "Where Is Petrol Cheapest?",
+        "topic": "Where petrol is cheapest",
+        "why": "The lowest gasoline prices, with the data date on screen.",
+        "example_items": [
+          "Libya",
+          "Iran",
+          "Venezuela",
+          "Angola",
+          "Algeria"
+        ]
+      }
+    ]
+  },
+  "by_language": {
+    "en": {
+      "generated_at": "2027-01-01T08:00:00Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "Where Is Petrol Most Expensive? Top 10 Countries",
+          "topic": "Where petrol is most expensive",
+          "why": "A ranked countdown of gasoline prices with maps, bars and a dated source.",
+          "example_items": [
+            "Hong Kong",
+            "Norway",
+            "Germany",
+            "Singapore",
+            "Netherlands"
+          ]
+        },
+        {
+          "title": "Where Are Average Wages Highest?",
+          "topic": "Where average wages are highest",
+          "why": "OECD average annual wages compared across countries.",
+          "example_items": [
+            "Luxembourg",
+            "Switzerland",
+            "United States",
+            "Netherlands",
+            "Belgium"
+          ]
+        },
+        {
+          "title": "Top 10 Countries by GDP per Capita",
+          "topic": "Countries with the highest GDP per capita",
+          "why": "World Bank GDP per capita, ranked and dated.",
+          "example_items": [
+            "Luxembourg",
+            "Ireland",
+            "Switzerland",
+            "Norway",
+            "Singapore"
+          ]
+        },
+        {
+          "title": "Where Is Life Expectancy Highest?",
+          "topic": "Countries with the highest life expectancy",
+          "why": "World Bank life expectancy at birth, shown as a ranked countdown.",
+          "example_items": [
+            "Japan",
+            "Switzerland",
+            "Spain",
+            "Italy",
+            "Australia"
+          ]
+        },
+        {
+          "title": "Where Is Petrol Cheapest?",
+          "topic": "Where petrol is cheapest",
+          "why": "The lowest gasoline prices, with the data date on screen.",
+          "example_items": [
+            "Libya",
+            "Iran",
+            "Venezuela",
+            "Angola",
+            "Algeria"
+          ]
+        }
+      ]
+    }
+  }
+}

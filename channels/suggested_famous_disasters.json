@@ -1,0 +1,204 @@
+{
+  "history": [
+    {
+      "generated_at": "2027-01-01T08:00:00Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "10 Famous Accidents and What Caused Them",
+          "topic": "Famous accidents and their causes",
+          "why": "Cause-focused explanations using official findings.",
+          "example_items": [
+            "Titanic",
+            "Challenger disaster",
+            "Chernobyl disaster",
+            "Hindenburg disaster",
+            "Tenerife airport disaster"
+          ]
+        },
+        {
+          "title": "10 Engineering Failures Explained",
+          "topic": "Engineering failures",
+          "why": "Diagrams and timelines of why structures and machines failed.",
+          "example_items": [
+            "Tacoma Narrows Bridge",
+            "Hyatt Regency walkway collapse",
+            "Vajont Dam",
+            "Alexander L. Kielland",
+            "Sampoong Department Store collapse"
+          ]
+        },
+        {
+          "title": "10 Aviation Disasters and the Lessons Learned",
+          "topic": "Aviation disasters",
+          "why": "Factual accident investigations, respectful to victims.",
+          "example_items": [
+            "Tenerife airport disaster",
+            "Japan Airlines Flight 123",
+            "Air France Flight 447",
+            "United Airlines Flight 232",
+            "Pan Am Flight 103"
+          ]
+        },
+        {
+          "title": "10 Maritime Disasters Beyond the Titanic",
+          "topic": "Maritime disasters",
+          "why": "Shipwrecks explained through causes and investigations.",
+          "example_items": [
+            "RMS Lusitania",
+            "MS Estonia",
+            "Costa Concordia",
+            "MV Doña Paz",
+            "SS Andrea Doria"
+          ]
+        },
+        {
+          "title": "10 Nuclear and Industrial Disasters",
+          "topic": "Industrial disasters",
+          "why": "Causes and consequences from official reports.",
+          "example_items": [
+            "Chernobyl disaster",
+            "Bhopal disaster",
+            "Fukushima nuclear disaster",
+            "Seveso disaster",
+            "Deepwater Horizon oil spill"
+          ]
+        }
+      ]
+    }
+  ],
+  "latest": {
+    "generated_at": "2027-01-01T08:00:00Z",
+    "language": "en",
+    "topics": [
+      {
+        "title": "10 Famous Accidents and What Caused Them",
+        "topic": "Famous accidents and their causes",
+        "why": "Cause-focused explanations using official findings.",
+        "example_items": [
+          "Titanic",
+          "Challenger disaster",
+          "Chernobyl disaster",
+          "Hindenburg disaster",
+          "Tenerife airport disaster"
+        ]
+      },
+      {
+        "title": "10 Engineering Failures Explained",
+        "topic": "Engineering failures",
+        "why": "Diagrams and timelines of why structures and machines failed.",
+        "example_items": [
+          "Tacoma Narrows Bridge",
+          "Hyatt Regency walkway collapse",
+          "Vajont Dam",
+          "Alexander L. Kielland",
+          "Sampoong Department Store collapse"
+        ]
+      },
+      {
+        "title": "10 Aviation Disasters and the Lessons Learned",
+        "topic": "Aviation disasters",
+        "why": "Factual accident investigations, respectful to victims.",
+        "example_items": [
+          "Tenerife airport disaster",
+          "Japan Airlines Flight 123",
+          "Air France Flight 447",
+          "United Airlines Flight 232",
+          "Pan Am Flight 103"
+        ]
+      },
+      {
+        "title": "10 Maritime Disasters Beyond the Titanic",
+        "topic": "Maritime disasters",
+        "why": "Shipwrecks explained through causes and investigations.",
+        "example_items": [
+          "RMS Lusitania",
+          "MS Estonia",
+          "Costa Concordia",
+          "MV Doña Paz",
+          "SS Andrea Doria"
+        ]
+      },
+      {
+        "title": "10 Nuclear and Industrial Disasters",
+        "topic": "Industrial disasters",
+        "why": "Causes and consequences from official reports.",
+        "example_items": [
+          "Chernobyl disaster",
+          "Bhopal disaster",
+          "Fukushima nuclear disaster",
+          "Seveso disaster",
+          "Deepwater Horizon oil spill"
+        ]
+      }
+    ]
+  },
+  "by_language": {
+    "en": {
+      "generated_at": "2027-01-01T08:00:00Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "10 Famous Accidents and What Caused Them",
+          "topic": "Famous accidents and their causes",
+          "why": "Cause-focused explanations using official findings.",
+          "example_items": [
+            "Titanic",
+            "Challenger disaster",
+            "Chernobyl disaster",
+            "Hindenburg disaster",
+            "Tenerife airport disaster"
+          ]
+        },
+        {
+          "title": "10 Engineering Failures Explained",
+          "topic": "Engineering failures",
+          "why": "Diagrams and timelines of why structures and machines failed.",
+          "example_items": [
+            "Tacoma Narrows Bridge",
+            "Hyatt Regency walkway collapse",
+            "Vajont Dam",
+            "Alexander L. Kielland",
+            "Sampoong Department Store collapse"
+          ]
+        },
+        {
+          "title": "10 Aviation Disasters and the Lessons Learned",
+          "topic": "Aviation disasters",
+          "why": "Factual accident investigations, respectful to victims.",
+          "example_items": [
+            "Tenerife airport disaster",
+            "Japan Airlines Flight 123",
+            "Air France Flight 447",
+            "United Airlines Flight 232",
+            "Pan Am Flight 103"
+          ]
+        },
+        {
+          "title": "10 Maritime Disasters Beyond the Titanic",
+          "topic": "Maritime disasters",
+          "why": "Shipwrecks explained through causes and investigations.",
+          "example_items": [
+            "RMS Lusitania",
+            "MS Estonia",
+            "Costa Concordia",
+            "MV Doña Paz",
+            "SS Andrea Doria"
+          ]
+        },
+        {
+          "title": "10 Nuclear and Industrial Disasters",
+          "topic": "Industrial disasters",
+          "why": "Causes and consequences from official reports.",
+          "example_items": [
+            "Chernobyl disaster",
+            "Bhopal disaster",
+            "Fukushima nuclear disaster",
+            "Seveso disaster",
+            "Deepwater Horizon oil spill"
+          ]
+        }
+      ]
+    }
+  }
+}

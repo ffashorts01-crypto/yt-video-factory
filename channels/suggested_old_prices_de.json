@@ -1,0 +1,189 @@
+{
+  "history": [
+    {
+      "generated_at": "2027-01-01T08:00:00Z",
+      "language": "de",
+      "topics": [
+        {
+          "title": "Was kosteten Dinge 1990? Preise im Vergleich zu heute",
+          "topic": "Was kosteten Dinge 1990 im Vergleich zu heute?",
+          "why": "Historische Verbraucherpreise, DM-Euro-Umrechnung und Inflation nach Destatis.",
+          "example_items": [
+            "Vollmilch",
+            "Butter",
+            "Roggenbrot",
+            "Superbenzin",
+            "Bohnenkaffee"
+          ]
+        },
+        {
+          "title": "Einkaufen 1990: 10 Alltagspreise in D-Mark",
+          "topic": "Alltagspreise 1990 in D-Mark",
+          "why": "Lebensmittelpreise aus der amtlichen Preisstatistik von 1990.",
+          "example_items": [
+            "Eier",
+            "Zucker",
+            "Brötchen",
+            "Toastbrot",
+            "Butter"
+          ]
+        },
+        {
+          "title": "Wie teuer war Benzin 1990 wirklich?",
+          "topic": "Benzinpreis 1990 im Vergleich zu heute",
+          "why": "Amtlicher Superbenzinpreis von 1990, umgerechnet und inflationsbereinigt.",
+          "example_items": [
+            "Superbenzin",
+            "Vollmilch",
+            "Bohnenkaffee"
+          ]
+        },
+        {
+          "title": "D-Mark vs. Euro: Was blieb vom Preis von 1990?",
+          "topic": "D-Mark Preise 1990 umgerechnet in Euro",
+          "why": "Feste Umrechnung 1 Euro = 1,95583 DM plus Verbraucherpreisindex.",
+          "example_items": [
+            "Brotröster",
+            "Bohnenkaffee",
+            "Markenbutter"
+          ]
+        },
+        {
+          "title": "10 Produkte von 1990 und ihr heutiger Geldwert",
+          "topic": "Produkte 1990 und heutiger Geldwert",
+          "why": "Inflationsbereinigte Kaufkraft statt erfundener Ladenpreise.",
+          "example_items": [
+            "Weizenmehl",
+            "Gouda",
+            "Roggenbrot",
+            "Eier"
+          ]
+        }
+      ]
+    }
+  ],
+  "latest": {
+    "generated_at": "2027-01-01T08:00:00Z",
+    "language": "de",
+    "topics": [
+      {
+        "title": "Was kosteten Dinge 1990? Preise im Vergleich zu heute",
+        "topic": "Was kosteten Dinge 1990 im Vergleich zu heute?",
+        "why": "Historische Verbraucherpreise, DM-Euro-Umrechnung und Inflation nach Destatis.",
+        "example_items": [
+          "Vollmilch",
+          "Butter",
+          "Roggenbrot",
+          "Superbenzin",
+          "Bohnenkaffee"
+        ]
+      },
+      {
+        "title": "Einkaufen 1990: 10 Alltagspreise in D-Mark",
+        "topic": "Alltagspreise 1990 in D-Mark",
+        "why": "Lebensmittelpreise aus der amtlichen Preisstatistik von 1990.",
+        "example_items": [
+          "Eier",
+          "Zucker",
+          "Brötchen",
+          "Toastbrot",
+          "Butter"
+        ]
+      },
+      {
+        "title": "Wie teuer war Benzin 1990 wirklich?",
+        "topic": "Benzinpreis 1990 im Vergleich zu heute",
+        "why": "Amtlicher Superbenzinpreis von 1990, umgerechnet und inflationsbereinigt.",
+        "example_items": [
+          "Superbenzin",
+          "Vollmilch",
+          "Bohnenkaffee"
+        ]
+      },
+      {
+        "title": "D-Mark vs. Euro: Was blieb vom Preis von 1990?",
+        "topic": "D-Mark Preise 1990 umgerechnet in Euro",
+        "why": "Feste Umrechnung 1 Euro = 1,95583 DM plus Verbraucherpreisindex.",
+        "example_items": [
+          "Brotröster",
+          "Bohnenkaffee",
+          "Markenbutter"
+        ]
+      },
+      {
+        "title": "10 Produkte von 1990 und ihr heutiger Geldwert",
+        "topic": "Produkte 1990 und heutiger Geldwert",
+        "why": "Inflationsbereinigte Kaufkraft statt erfundener Ladenpreise.",
+        "example_items": [
+          "Weizenmehl",
+          "Gouda",
+          "Roggenbrot",
+          "Eier"
+        ]
+      }
+    ]
+  },
+  "by_language": {
+    "de": {
+      "generated_at": "2027-01-01T08:00:00Z",
+      "language": "de",
+      "topics": [
+        {
+          "title": "Was kosteten Dinge 1990? Preise im Vergleich zu heute",
+          "topic": "Was kosteten Dinge 1990 im Vergleich zu heute?",
+          "why": "Historische Verbraucherpreise, DM-Euro-Umrechnung und Inflation nach Destatis.",
+          "example_items": [
+            "Vollmilch",
+            "Butter",
+            "Roggenbrot",
+            "Superbenzin",
+            "Bohnenkaffee"
+          ]
+        },
+        {
+          "title": "Einkaufen 1990: 10 Alltagspreise in D-Mark",
+          "topic": "Alltagspreise 1990 in D-Mark",
+          "why": "Lebensmittelpreise aus der amtlichen Preisstatistik von 1990.",
+          "example_items": [
+            "Eier",
+            "Zucker",
+            "Brötchen",
+            "Toastbrot",
+            "Butter"
+          ]
+        },
+        {
+          "title": "Wie teuer war Benzin 1990 wirklich?",
+          "topic": "Benzinpreis 1990 im Vergleich zu heute",
+          "why": "Amtlicher Superbenzinpreis von 1990, umgerechnet und inflationsbereinigt.",
+          "example_items": [
+            "Superbenzin",
+            "Vollmilch",
+            "Bohnenkaffee"
+          ]
+        },
+        {
+          "title": "D-Mark vs. Euro: Was blieb vom Preis von 1990?",
+          "topic": "D-Mark Preise 1990 umgerechnet in Euro",
+          "why": "Feste Umrechnung 1 Euro = 1,95583 DM plus Verbraucherpreisindex.",
+          "example_items": [
+            "Brotröster",
+            "Bohnenkaffee",
+            "Markenbutter"
+          ]
+        },
+        {
+          "title": "10 Produkte von 1990 und ihr heutiger Geldwert",
+          "topic": "Produkte 1990 und heutiger Geldwert",
+          "why": "Inflationsbereinigte Kaufkraft statt erfundener Ladenpreise.",
+          "example_items": [
+            "Weizenmehl",
+            "Gouda",
+            "Roggenbrot",
+            "Eier"
+          ]
+        }
+      ]
+    }
+  }
+}

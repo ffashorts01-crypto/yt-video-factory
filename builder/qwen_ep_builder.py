@@ -49,6 +49,11 @@ def L(k):
 def is_car_channel():
     return CHANNEL.get('item_kind', 'car') == 'car'
 
+NEW_FORMATS = {'country_rankings', 'mystery_places', 'famous_disasters', 'old_prices'}
+
+def is_new_format():
+    return CHANNEL.get('format') in NEW_FORMATS
+
 def channel_name():
     return CHANNEL.get('name') or 'Blech & Asphalt'
 
@@ -336,6 +341,15 @@ WIKI_ICON_RE = re.compile(
 BAD_EXT_RE = re.compile(r'\.(svg|pdf|djvu|ogg|ogv|oga|webm|gif|tif|tiff|webp|mp3|wav|mid|xcf)$', re.I)
 
 def _wiki_title_match_tier(base_title, core_low, name_low, car_mode, core_toks):
+    if is_new_format():
+        if base_title == core_low or base_title == name_low:
+            return 1
+        toks = [t for t in core_toks if len(t) >= 4]
+        if toks and all(t in base_title for t in toks[:2]):
+            return 2
+        if core_low and core_low in base_title:
+            return 2
+        return 0
     if car_mode:
         return 1 if (core_toks and all(t in base_title for t in core_toks[:2])) else 0
     tail = ''
@@ -366,14 +380,16 @@ def _wiki_check_lang(name, core, wiki_lang):
         tiered = []
         for idx, h in enumerate(hits[:7]):
             title = h.get('title', '')
-            if NON_BIZ_WIKI_RE.search(title):
+            if NON_BIZ_WIKI_RE.search(title) and not is_new_format():
+                continue
+            if is_new_format() and re.search(r'disambiguation|begriffsklärung|may refer to', title, re.I):
                 continue
             base_title = _norm_apos(re.sub(r'\s*\([^)]*\)$', '', title).strip()).lower()
             tier = _wiki_title_match_tier(base_title, core_low, name_low, car_mode, core_toks)
             if tier == 0:
                 continue
             snip = clean(h.get('snippet', ''))
-            if NON_BIZ_WIKI_RE.search(snip):
+            if NON_BIZ_WIKI_RE.search(snip) and not is_new_format():
                 continue
             tiered.append((tier, idx, title))
         tiered.sort(key=lambda x: (x[0], x[1]))
@@ -381,8 +397,12 @@ def _wiki_check_lang(name, core, wiki_lang):
             ex_js = api_get(dict(action='query', format='json', titles=title, prop='extracts', exintro=1, explaintext=1, exchars=500, redirects=1), base=base, retries=3)
             for p_obj in (ex_js.get('query') or {}).get('pages', {}).values():
                 ext = p_obj.get('extract', '') or ''
-                if not ext or NON_BIZ_WIKI_RE.search(ext[:250]):
+                if not ext or (NON_BIZ_WIKI_RE.search(ext[:250]) and not is_new_format()):
                     continue
+                if is_new_format():
+                    if re.search(r'disambiguation|begriffsklärung|may refer to', ext[:180], re.I):
+                        continue
+                    return True, f'{wiki_lang}.wp:{title}', title
                 if car_mode:
                     if CAR_WIKI_RE.search(ext[:450]):
                         return True, f'{wiki_lang}.wp:{title}', title
@@ -857,6 +877,10 @@ def stage_research(ep, cfg):
     out = ep / 'research.json'
     if out.exists():
         return
+    if is_new_format():
+        import new_formats
+        new_formats.stage_research(ep, cfg)
+        return
     prev = prev_episodes()
     n_items = items_count()
     sysmsg = _research_sysmsg()
@@ -1168,7 +1192,41 @@ Recherche:
 {json.dumps(_slim_research_for_llm(R), ensure_ascii=False)}
 
 Ausgabe-JSON: {{"lang": "{LANG}", "segments": [{{"id": "seg_00_intro", "kind": "intro", "text": ["satz", ...]}}, ...]}}"""
+    if is_new_format():
+        user += chr(10)+chr(10) + _new_format_script_rules()
     return sysmsg, user
+
+
+def _new_format_script_rules():
+    fmt = CHANNEL.get('format')
+    common = (
+        'FORMAT OVERRIDE: Ignore company, brand, revenue, store-count and founding-story instructions above '
+        'when they do not fit this channel. Keep exactly 12 segments and the {display|spoken} syntax. '
+        'Use ONLY facts and numbers that are present in the research JSON. Never invent a number, date, price or cause. '
+        'If a figure is missing, do not guess it.'
+    )
+    extra = {
+        'country_rankings': (
+            ' This is a country ranking by one measured indicator. Each item segment must state the country, its rank, '
+            'the exact value, the unit, and the data date/source from the research. Compare neighbouring ranks briefly. '
+            'Do not turn countries into companies.'
+        ),
+        'mystery_places': (
+            ' This is a documentary countdown of mysteries and unusual places. Explain what is known, what remains uncertain, '
+            'and why the place is unusual. Do not present speculation as fact.'
+        ),
+        'famous_disasters': (
+            ' This is a respectful, factual countdown of accidents and disasters. Explain causes using official findings. '
+            'No sensationalism, no gore, no jokes about victims. Mention human cost only factually if it is in the research.'
+        ),
+        'old_prices': (
+            ' This compares historical German prices with today via the Deutsche Mark conversion 1 euro = 1.95583 DM '
+            'and Destatis consumer-price inflation. Each item must state the historical price, unit, date, source, '
+            'the euro equivalent at the fixed conversion, and the inflation-adjusted value for the stated comparison date. '
+            'Do not present the inflation-adjusted value as a current shelf price.'
+        ),
+    }.get(fmt, '')
+    return common + extra
 
 
 def _spoken_word_count(res):
@@ -1500,6 +1558,25 @@ def build_vl_prompt(item):
         )
     short_n = item.get('short_name') or ''
     label_n = f"{short_n} / {item['name']}" if (short_n and short_n.lower() != str(item['name']).lower()) else item['name']
+    if is_new_format():
+        subject = {
+            'country_rankings': 'das Land bzw. einen klar erkennbaren Ort, eine Landschaft, Stadt oder ein Wahrzeichen DIESES Landes',
+            'mystery_places': 'genau diesen Ort, dieses Bauwerk, diese Insel oder diesen Fund',
+            'famous_disasters': 'genau dieses Ereignis, den Ort, Wracks, Schäden oder Archivaufnahmen DIESES Ereignisses',
+            'old_prices': 'genau dieses Produkt oder diesen Gegenstand',
+        }.get(CHANNEL.get('format'), 'genau dieses Motiv')
+        return (
+            f"Du prüfst Fotos für eine YouTube-Dokumentation. Gesuchtes Motiv: {label_n}. Es muss {subject} zeigen. "
+            f"Erkennungsmerkmale: {item.get('vl_description','')}\n"
+            "Nutze Dateinamen und Beschreibungen als Kontext. Lehne Fotos eines anderen Landes, Ortes, Ereignisses oder Produkts ab. "
+            "Für jedes Bild (in Reihenfolge, nummeriert ab 0) beurteile: "
+            "correct_subject (zeigt wirklich das gesuchte Motiv, nicht ein anderes), "
+            "framing_ok (brauchbarer 16:9-Ausschnitt, Motiv erkennbar), "
+            "watermark (Wasserzeichen oder störender eingeblendeter Text), "
+            "is_usable (echtes Foto oder brauchbare historische Aufnahme, kein leeres Diagramm), "
+            "quality (1-5). Antworte nur JSON: "
+            '{"items":[{"i":0,"correct_subject":true,"framing_ok":true,"watermark":false,"is_usable":true,"quality":4,"note":""}]}'
+        )
     return (
         f"Du prüfst Fotos für eine YouTube-Business-Dokumentation über das Unternehmen / die Marke: {label_n} ({item.get('years','')}). "
         f"Erkennungsmerkmale: {item.get('vl_description','')}\n"
@@ -1940,11 +2017,13 @@ def stage_beats(ep, cfg):
                         sub_txt = c['short'] + (f' · {hsub}' if hsub else '')
                         add([i, first], type='photo', img=im(p, k), big=cut(hm, 24), sub=cut(sub_txt, 38), dir=-1); k += 1
                         continue
-                if i == 1 and not used_timeline:
+                if i == 1 and not used_timeline and not (is_new_format() and CHANNEL.get('format') == 'famous_disasters'):
                     ys_ = [int(y) for y in re.findall(r'\d{4}', str(c.get('years', '')))]
                     fr = ys_[0] if ys_ else int(c.get('from') or 1980)
                     if len(ys_) > 1:
                         to = ys_[1]
+                    elif is_new_format() and CHANNEL.get('format') == 'famous_disasters' and ys_:
+                        to = ys_[0] + 1
                     elif car_mode:
                         to = 2016 if c['prefix'] == 'lr' else 1999
                     else:
@@ -2073,6 +2152,9 @@ def stage_beats(ep, cfg):
         # cleanup None values
         beats = [{kk: vv for kk, vv in b.items() if vv is not None or kk == 'at'} for b in beats]
         plan['segments'][sid] = beats
+    if is_new_format():
+        import new_formats
+        new_formats.decorate_beats(ep, plan)
     jdump(ep / 'beats_plan.json', plan)
     print('beats', {k: len(v) for k, v in plan['segments'].items()})
 
@@ -2196,6 +2278,10 @@ def build_meta_prompts(ep_num, R, variety_profile=None):
         )
     if variety_profile:
         user = user + '\n\n' + format_meta_variety_block(variety_profile)
+    if is_new_format():
+        user += ' FORMAT OVERRIDE for metadata: this is not a car or business channel. Use tags describing this documentary topic: ' + str(CHANNEL.get('niche', '')) + '. Describe sources and dates only as given in the research above; do not invent source dates.'
+        if CHANNEL.get('format') == 'famous_disasters':
+            user += ' Keep title, description and thumbnail respectful. Do not use death counts or sensational words on the thumbnail; focus on causes and lessons.'
     return sysmsg, user
 
 def ensure_thumb_and_meta_configs(ep, cfg):
@@ -2226,6 +2312,11 @@ def ensure_thumb_and_meta_configs(ep, cfg):
             if extra not in tags and len(tags) < 20:
                 tags.append(extra)
         mt['tags'] = tags[:20]
+        if CHANNEL.get('format') == 'famous_disasters' and LANG in ('en', 'de'):
+            if LANG == 'de':
+                mt.update(thumb_headline='WAS GING SCHIEF?', thumb_banner='10 UNGLÜCKE UND IHRE URSACHEN', thumb_badge='DOKU')
+            else:
+                mt.update(thumb_headline='WHAT WENT WRONG?', thumb_banner='10 DISASTERS AND THEIR CAUSES', thumb_badge='CAUSES EXPLAINED')
         jdump(mt_path, mt)
         print('preflight: auto-created metadata_text.json with', len(mt['tags']), 'tags')
     M = jload(mt_path, {})
@@ -2624,6 +2715,15 @@ def credits_text(ep):
 def channel_disclaimer():
     if is_car_channel():
         return L('disclaimer')
+    if is_new_format():
+        fmt = CHANNEL.get('format')
+        if fmt == 'country_rankings':
+            return 'Hinweis: Die Zahlen stammen aus der genannten Quelle und gelten für das angezeigte Datum.' if LANG == 'de' else 'Note: Figures come from the cited source and apply to the date shown on screen.'
+        if fmt == 'old_prices':
+            return 'Hinweis: Preise von September 1990 laut Statistischem Landesamt Baden-Württemberg. „Heute“ ist der inflationsbereinigte Wert nach dem Destatis-Verbraucherpreisindex, kein aktueller Ladenpreis. 1 Euro = 1,95583 DM.' if LANG == 'de' else 'Note: September 1990 prices are from the Baden-Württemberg statistical office. “Today” is the inflation-adjusted value from the Destatis consumer price index, not a current shelf price. 1 euro = 1.95583 DM.'
+        if fmt == 'famous_disasters':
+            return 'Hinweis: Ursachen und Zahlen folgen den zitierten Wikipedia-Artikeln und den dort genannten Untersuchungen.' if LANG == 'de' else 'Note: Causes and figures follow the cited Wikipedia articles and the investigations named there.'
+        return 'Hinweis: Angaben zu den Orten folgen den zitierten Wikipedia-Artikeln.' if LANG == 'de' else 'Note: Place details follow the cited Wikipedia articles.'
     if LANG == 'de':
         return 'Hinweis: Historische Umsatz-, Filial- und Mitarbeiterzahlen beruhen auf öffentlich zugänglichen Quellen und können je nach Quelle leicht variieren.'
     if LANG == 'en':
@@ -2641,6 +2741,11 @@ def stage_meta(ep, cfg):
     base_desc = M['intro'].strip() + '\n\n' + L('chapters') + ':\n' + '\n'.join(ch) + '\n\n' + M['outro'].strip() + \
         '\n\n' + L('subscribe').format(channel=CHANNEL.get('name', '')) + disc_block + '\n\n'
     desc = base_desc + cred
+    if is_new_format() and R.get('sources'):
+        src_lines = ['Sources:' if LANG != 'de' else 'Quellen:']
+        for src in R['sources']:
+            src_lines.append('- ' + str(src))
+        desc = desc + chr(10)+chr(10) + chr(10).join(src_lines)
     if len(desc) >= 4950:
         desc = base_desc + compact
     if len(desc) >= 4950:

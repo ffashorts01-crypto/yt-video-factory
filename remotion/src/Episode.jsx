@@ -34,7 +34,7 @@ const Subs=({subs})=>{const {theme}=useVariety(); const f=useCurrentFrame(); con
         return <span key={i} style={{fontFamily:theme.body,fontWeight:800,fontSize:68,lineHeight:1.2,color:act?theme.dark:theme.ink,background:act?theme.acc:'rgba(0,0,0,0)',padding:'2px 14px',borderRadius:10,textShadow:act?'none':'0 4px 0 #000, 0 0 16px rgba(0,0,0,0.95), 0 0 4px #000',whiteSpace:'nowrap'}}>{w.d}</span>;})}
     </div></div>;};
 export const Episode=(ep)=>{
-  const variety=resolveVariety(ep.variety);
+  const variety={...resolveVariety(ep.variety),rankLabel:ep.rankLabel||'PLATZ'};
   const TR=TR_MAP[variety.motion]||TR_MAP.zoom_pan;
   const L=layout(ep); const N=F(L.total); const f=useCurrentFrame(); const music=ep.music;
   return <VarietyContext.Provider value={variety}><AbsoluteFill style={{background:'#000'}}>

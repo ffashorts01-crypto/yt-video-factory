@@ -80,14 +80,14 @@ const TitleCard=({b,dur})=>{
 };
 
 const Rank=({b,dur})=>{
-  const {theme,hud}=useVariety();
+  const {theme,hud,rankLabel}=useVariety();
   const f=useCurrentFrame(); const k=pop(f,3,10,160); const k2=pop(f,14,14,150);
   if(hud==='minimal_pill'){
     return <AbsoluteFill><KenBurns img={b.img} dur={dur} dir={-1} focus={b.focus}/>
       <AbsoluteFill style={{background:'linear-gradient(0deg, rgba(8,8,12,0.88) 0%, rgba(8,8,12,0.28) 50%, rgba(0,0,0,0.08) 100%)'}}/>
       <div style={{position:'absolute',left:130,top:140,transform:'scale('+k+')',transformOrigin:'left top'}}>
         <div style={{display:'inline-flex',alignItems:'baseline',gap:28,background:theme.card,border:'4px solid '+theme.acc,borderRadius:999,padding:'22px 58px',boxShadow:'0 18px 50px rgba(0,0,0,0.6)'}}>
-          <span style={{fontFamily:theme.body,fontWeight:800,fontSize:58,color:theme.acc,letterSpacing:6}}>PLATZ</span>
+          <span style={{fontFamily:theme.body,fontWeight:800,fontSize:58,color:theme.acc,letterSpacing:6}}>{rankLabel}</span>
           <span style={{fontFamily:theme.head,fontWeight:700,fontSize:160,color:theme.ink,lineHeight:0.95}}>{b.rank}</span>
         </div>
       </div>
@@ -103,7 +103,7 @@ const Rank=({b,dur})=>{
       <AbsoluteFill style={{background:'linear-gradient(90deg, rgba(8,8,12,0.90) 0%, rgba(8,8,12,0.42) 48%, rgba(0,0,0,0) 74%)'}}/>
       <div style={{position:'absolute',left:120,top:220,bottom:220,width:18,background:theme.acc,transform:'scaleY('+k+')',transformOrigin:'top'}}/>
       <div style={{position:'absolute',left:176,top:220,transform:'translateX('+(1-k)*-60+'px)',opacity:k}}>
-        <div style={{fontFamily:theme.body,fontWeight:800,fontSize:64,color:theme.acc,letterSpacing:12}}>PLATZ</div>
+        <div style={{fontFamily:theme.body,fontWeight:800,fontSize:64,color:theme.acc,letterSpacing:12}}>{rankLabel}</div>
         <div style={{fontFamily:theme.head,fontWeight:700,fontSize:390,color:theme.ink,lineHeight:0.88,textShadow:'0 12px 0 '+theme.acc2}}>{b.rank}</div>
       </div>
       <div style={{position:'absolute',left:176,top:835,maxWidth:1500,opacity:k2,transform:'translateX('+(1-k2)*-60+'px)'}}>
@@ -115,7 +115,7 @@ const Rank=({b,dur})=>{
   return <AbsoluteFill><KenBurns img={b.img} dur={dur} dir={-1} focus={b.focus}/>
     <AbsoluteFill style={{background:'linear-gradient(90deg, rgba(10,6,3,0.85) 0%, rgba(10,6,3,0.35) 45%, rgba(0,0,0,0) 70%)'}}/>
     <div style={{position:'absolute',left:140,top:250,transform:'scale('+k+') rotate('+(1-k)*-10+'deg)',transformOrigin:'left center'}}>
-      <div style={{fontFamily:theme.head,fontWeight:700,fontSize:110,color:theme.acc,letterSpacing:14,lineHeight:1}}>PLATZ</div>
+      <div style={{fontFamily:theme.head,fontWeight:700,fontSize:110,color:theme.acc,letterSpacing:14,lineHeight:1}}>{rankLabel}</div>
       <div style={{fontFamily:theme.head,fontWeight:700,fontSize:430,color:theme.ink,lineHeight:0.9,textShadow:'0 14px 0 '+theme.acc2+', 0 0 50px rgba(0,0,0,0.6)'}}>{b.rank}</div>
     </div>
     <div style={{position:'absolute',left:150,top:860,opacity:k2,transform:'translateX('+(1-k2)*-80+'px)'}}>
@@ -190,16 +190,21 @@ const Timeline=({b,dur})=>{
 };
 
 const Mystery=({b,dur})=>{
-  const {theme}=useVariety();
+  const {theme,rankLabel}=useVariety();
   const f=useCurrentFrame(); const pulse=1+0.05*Math.sin(f/5);
   return <AbsoluteFill style={{background:'#000'}}>
     <AbsoluteFill style={{overflow:'hidden'}}><Img src={src(b.img)} style={{width:'100%',height:'100%',objectFit:'cover',filter:'brightness(0.12) contrast(1.6) blur(22px) grayscale(1)',transform:'scale('+interpolate(f,[0,F(dur)],[1.1,1.25])+')'}}/></AbsoluteFill>
     <AbsoluteFill style={{background:'radial-gradient(ellipse at 50% 50%, '+theme.bg_glow+' 0%, rgba(0,0,0,0) 60%)'}}/>
     <AbsoluteFill style={{alignItems:'center',justifyContent:'center',flexDirection:'column',paddingBottom:140}}>
-      <div style={{fontFamily:theme.head,fontWeight:700,fontSize:120,color:theme.acc,letterSpacing:16,opacity:fade(f,0)}}>PLATZ 1</div>
+      <div style={{fontFamily:theme.head,fontWeight:700,fontSize:120,color:theme.acc,letterSpacing:16,opacity:fade(f,0)}}>{rankLabel} 1</div>
       <div style={{fontFamily:theme.head,fontWeight:700,fontSize:480,color:theme.ink,lineHeight:1,transform:'scale('+pop(f,6,9,160)*pulse+')',textShadow:'0 14px 0 '+theme.acc2}}>?</div>
       {b.sub&&<Pill f={f} at={14} style={{fontSize:60}}>{b.sub}</Pill>}
     </AbsoluteFill></AbsoluteFill>;
 };
 
-export const SCENES={photo:Photo,mosaic:Mosaic,title:TitleCard,rank:Rank,spec:Spec,counter:Counter,compare:Compare,timeline:Timeline,mystery:Mystery};
+const Graphic=({b})=>{
+  return <AbsoluteFill style={{background:'#0b1c2c',justifyContent:'center',alignItems:'center'}}>
+    <Img src={src(b.img)} style={{width:'100%',height:'100%',objectFit:'contain'}}/>
+  </AbsoluteFill>;
+};
+export const SCENES={photo:Photo,mosaic:Mosaic,title:TitleCard,rank:Rank,spec:Spec,counter:Counter,compare:Compare,timeline:Timeline,mystery:Mystery,graphic:Graphic};

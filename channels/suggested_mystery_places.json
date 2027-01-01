@@ -1,0 +1,204 @@
+{
+  "history": [
+    {
+      "generated_at": "2027-01-01T08:00:00Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "10 Abandoned Towns Frozen in Time",
+          "topic": "Abandoned towns",
+          "why": "Real abandoned places with verified photographs.",
+          "example_items": [
+            "Pripyat",
+            "Kolmanskop",
+            "Craco",
+            "Hashima Island",
+            "Oradour-sur-Glane"
+          ]
+        },
+        {
+          "title": "10 Closed Islands You Cannot Visit",
+          "topic": "Closed islands",
+          "why": "Islands that are closed or restricted, told as a documentary countdown.",
+          "example_items": [
+            "North Sentinel Island",
+            "Hashima Island",
+            "Poveglia",
+            "Surtsey",
+            "Gruinard Island"
+          ]
+        },
+        {
+          "title": "10 Mysterious Finds That Still Puzzle Researchers",
+          "topic": "Mysterious finds",
+          "why": "Unusual discoveries explained with what is actually known.",
+          "example_items": [
+            "Antikythera mechanism",
+            "Voynich manuscript",
+            "Nebra sky disk",
+            "Shroud of Turin",
+            "Baghdad Battery"
+          ]
+        },
+        {
+          "title": "10 Ghost Towns of the American West",
+          "topic": "Ghost towns",
+          "why": "Abandoned settlements with archival and present-day photographs.",
+          "example_items": [
+            "Bodie",
+            "Calico",
+            "Rhyolite",
+            "St. Elmo",
+            "Bannack"
+          ]
+        },
+        {
+          "title": "10 Unusual Places Hidden in Plain Sight",
+          "topic": "Unusual places",
+          "why": "Strange real places with strong visual identity.",
+          "example_items": [
+            "Salar de Uyuni",
+            "Pamukkale",
+            "Giant's Causeway",
+            "Door to Hell",
+            "Fly Geyser"
+          ]
+        }
+      ]
+    }
+  ],
+  "latest": {
+    "generated_at": "2027-01-01T08:00:00Z",
+    "language": "en",
+    "topics": [
+      {
+        "title": "10 Abandoned Towns Frozen in Time",
+        "topic": "Abandoned towns",
+        "why": "Real abandoned places with verified photographs.",
+        "example_items": [
+          "Pripyat",
+          "Kolmanskop",
+          "Craco",
+          "Hashima Island",
+          "Oradour-sur-Glane"
+        ]
+      },
+      {
+        "title": "10 Closed Islands You Cannot Visit",
+        "topic": "Closed islands",
+        "why": "Islands that are closed or restricted, told as a documentary countdown.",
+        "example_items": [
+          "North Sentinel Island",
+          "Hashima Island",
+          "Poveglia",
+          "Surtsey",
+          "Gruinard Island"
+        ]
+      },
+      {
+        "title": "10 Mysterious Finds That Still Puzzle Researchers",
+        "topic": "Mysterious finds",
+        "why": "Unusual discoveries explained with what is actually known.",
+        "example_items": [
+          "Antikythera mechanism",
+          "Voynich manuscript",
+          "Nebra sky disk",
+          "Shroud of Turin",
+          "Baghdad Battery"
+        ]
+      },
+      {
+        "title": "10 Ghost Towns of the American West",
+        "topic": "Ghost towns",
+        "why": "Abandoned settlements with archival and present-day photographs.",
+        "example_items": [
+          "Bodie",
+          "Calico",
+          "Rhyolite",
+          "St. Elmo",
+          "Bannack"
+        ]
+      },
+      {
+        "title": "10 Unusual Places Hidden in Plain Sight",
+        "topic": "Unusual places",
+        "why": "Strange real places with strong visual identity.",
+        "example_items": [
+          "Salar de Uyuni",
+          "Pamukkale",
+          "Giant's Causeway",
+          "Door to Hell",
+          "Fly Geyser"
+        ]
+      }
+    ]
+  },
+  "by_language": {
+    "en": {
+      "generated_at": "2027-01-01T08:00:00Z",
+      "language": "en",
+      "topics": [
+        {
+          "title": "10 Abandoned Towns Frozen in Time",
+          "topic": "Abandoned towns",
+          "why": "Real abandoned places with verified photographs.",
+          "example_items": [
+            "Pripyat",
+            "Kolmanskop",
+            "Craco",
+            "Hashima Island",
+            "Oradour-sur-Glane"
+          ]
+        },
+        {
+          "title": "10 Closed Islands You Cannot Visit",
+          "topic": "Closed islands",
+          "why": "Islands that are closed or restricted, told as a documentary countdown.",
+          "example_items": [
+            "North Sentinel Island",
+            "Hashima Island",
+            "Poveglia",
+            "Surtsey",
+            "Gruinard Island"
+          ]
+        },
+        {
+          "title": "10 Mysterious Finds That Still Puzzle Researchers",
+          "topic": "Mysterious finds",
+          "why": "Unusual discoveries explained with what is actually known.",
+          "example_items": [
+            "Antikythera mechanism",
+            "Voynich manuscript",
+            "Nebra sky disk",
+            "Shroud of Turin",
+            "Baghdad Battery"
+          ]
+        },
+        {
+          "title": "10 Ghost Towns of the American West",
+          "topic": "Ghost towns",
+          "why": "Abandoned settlements with archival and present-day photographs.",
+          "example_items": [
+            "Bodie",
+            "Calico",
+            "Rhyolite",
+            "St. Elmo",
+            "Bannack"
+          ]
+        },
+        {
+          "title": "10 Unusual Places Hidden in Plain Sight",
+          "topic": "Unusual places",
+          "why": "Strange real places with strong visual identity.",
+          "example_items": [
+            "Salar de Uyuni",
+            "Pamukkale",
+            "Giant's Causeway",
+            "Door to Hell",
+            "Fly Geyser"
+          ]
+        }
+      ]
+    }
+  }
+}

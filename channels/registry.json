@@ -333,6 +333,50 @@
       "next_publish_date": null,
       "last_scheduled_date": null,
       "episodes": []
+    },
+    "country_rankings": {
+      "config": "country_rankings.json",
+      "language": "en",
+      "publish_time": "17:00",
+      "timezone": "Europe/Berlin",
+      "cadence_days": 3,
+      "next_episode": 1,
+      "next_publish_date": null,
+      "last_scheduled_date": null,
+      "episodes": []
+    },
+    "mystery_places": {
+      "config": "mystery_places.json",
+      "language": "en",
+      "publish_time": "17:00",
+      "timezone": "Europe/Berlin",
+      "cadence_days": 3,
+      "next_episode": 1,
+      "next_publish_date": null,
+      "last_scheduled_date": null,
+      "episodes": []
+    },
+    "famous_disasters": {
+      "config": "famous_disasters.json",
+      "language": "en",
+      "publish_time": "17:00",
+      "timezone": "Europe/Berlin",
+      "cadence_days": 3,
+      "next_episode": 1,
+      "next_publish_date": null,
+      "last_scheduled_date": null,
+      "episodes": []
+    },
+    "old_prices_de": {
+      "config": "old_prices_de.json",
+      "language": "de",
+      "publish_time": "17:00",
+      "timezone": "Europe/Berlin",
+      "cadence_days": 3,
+      "next_episode": 1,
+      "next_publish_date": null,
+      "last_scheduled_date": null,
+      "episodes": []
     }
   }
 }

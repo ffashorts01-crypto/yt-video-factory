@@ -4,6 +4,23 @@ from pathlib import Path
 ep = Path(sys.argv[1]); sc = json.loads((ep/'script_de.json').read_text()); plan = json.loads((ep/'beats_plan.json').read_text())
 MAXC = 34; MAXT = 6
 out = {'title': 'Ep01 – 10 deutsche Autos der 80er & 90er', 'fps': 30, 'width': 2560, 'height': 1440, 'music': plan.get('music'), 'segments': []}
+bc = ep / 'build_config.json'
+if bc.exists():
+    try:
+        lang = json.loads(bc.read_text()).get('language')
+        if lang:
+            here = Path(__file__).resolve()
+            for anc in here.parents:
+                for cand in (anc, anc / 'builder'):
+                    if (cand / 'languages.py').exists():
+                        sys.path.insert(0, str(cand)); break
+                else:
+                    continue
+                break
+            from languages import SUPPORTED_LANGUAGES
+            out['rankLabel'] = SUPPORTED_LANGUAGES[lang]['labels']['rank'].upper()
+    except Exception:
+        pass
 vp = ep / 'variety_profile.json'
 if vp.exists():
     try:
